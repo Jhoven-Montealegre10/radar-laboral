@@ -1,0 +1,456 @@
+@if (!ready()) {
+  <main class="auth-loading" aria-live="polite">{{ t('Cargando Radar Laboral…') }}</main>
+} @else if (!user) {
+  <div class="auth-layout">
+    <section class="auth-hero">
+      <div class="auth-brand"><span class="brand-icon"><lucide-icon name="radar" [size]="24"></lucide-icon></span> Radar Laboral</div>
+      <div><h1>{{ t('Organiza tu búsqueda de empleo.') }}</h1><p>{{ t('Encuentra vacantes afines a tu experiencia y sigue tus postulaciones desde un solo lugar.') }}</p></div>
+      <div class="hero-art" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b><span></span></div>
+    </section>
+    <main class="auth-content">
+      <div class="auth-form" [class.auth-registration]="registering">
+        <h2>{{ recovering ? t('Recuperar cuenta') : registering ? t('Crear cuenta') : t('Iniciar sesión') }}</h2>
+        <p>{{ recovering ? t('Usa el código que guardaste para recuperar el usuario y cambiar la contraseña.') : registering ? t('Usa tu código de invitación para activar tu cuenta.') : t('Accede a tu espacio con tu usuario y contraseña.') }}</p>
+        @if (error() || notice()) { <div class="feedback" [class.error]="error()" role="status">{{ t(error() || notice()) }}</div> }
+        @if (recovering) {
+          <form (ngSubmit)="recoverAccount()">
+            <label>{{ t('Código de recuperación') }} <input name="recoveryCode" autocomplete="off" [(ngModel)]="recoveryForm.code" maxlength="43" required spellcheck="false"></label>
+            <label>{{ t('Nueva contraseña') }} <input type="password" name="recoveryPassword" autocomplete="new-password" [(ngModel)]="recoveryForm.password" minlength="12" maxlength="72" required></label>
+            <button class="button primary" type="submit" [disabled]="busy()">{{ t('Recuperar cuenta') }}</button>
+          </form>
+          <button class="button outline demo-login" (click)="toggleRecovery()">{{ t('Volver a iniciar sesión') }}</button>
+        } @else if (registering) {
+          <form (ngSubmit)="register()">
+            <label>{{ t('Usuario') }} <input name="newUsername" autocomplete="username" [(ngModel)]="registrationForm.username" minlength="3" maxlength="60" required></label>
+            <label>{{ t('Contraseña') }} <input type="password" name="newPassword" autocomplete="new-password" [(ngModel)]="registrationForm.password" minlength="12" maxlength="72" required></label>
+            <label>{{ t('Código de invitación') }} <input name="invitation" type="password" autocomplete="off" [(ngModel)]="registrationForm.invitation" maxlength="200" required></label>
+            <h3>{{ t('Primer perfil de búsqueda') }}</h3>
+            <label>{{ t('Idioma de la plataforma') }}
+              <select name="registrationLocale" [attr.aria-label]="t('Idioma de la plataforma')"
+                      [ngModel]="registrationForm.profile.uiLocale" (ngModelChange)="setRegistrationLocale($event)">
+                @for (language of platformLanguages; track language.id) { <option [value]="language.id" [attr.lang]="language.tag">{{ language.label }}</option> }
+              </select>
+            </label>
+            <label>{{ t('Nombre del perfil') }} <input name="firstProfileName" [(ngModel)]="registrationForm.profile.name" maxlength="100" required [attr.placeholder]="t('Ingeniería de sistemas')"></label>
+            <label>{{ t('Cargos objetivo') }} <input name="firstProfileRoles" [(ngModel)]="registrationForm.profile.roles" maxlength="300" required [attr.placeholder]="t('Analista de sistemas, desarrollador')"></label>
+            <label>{{ t('Correo de notificación') }} <input type="email" name="firstProfileEmail" [(ngModel)]="registrationForm.profile.email" maxlength="254"></label>
+            <radar-search-filters [value]="registrationForm.profile.preferences" [locale]="locale"/>
+            <button class="button primary" type="submit" [disabled]="busy()">{{ t('Crear cuenta') }}</button>
+          </form>
+        } @else {
+        <form (ngSubmit)="signIn()">
+          <label>{{ t('Usuario') }} <input name="username" autocomplete="username" [(ngModel)]="loginForm.username" maxlength="60" required></label>
+          <label>{{ t('Contraseña') }} <input type="password" name="password" autocomplete="current-password" [(ngModel)]="loginForm.password" maxlength="72" required></label>
+          <button class="button primary" type="submit" [disabled]="busy()">{{ t('Entrar') }} <lucide-icon name="arrow-up-right" [size]="17"></lucide-icon></button>
+        </form>
+        }
+        @if (!options().demo && !registering && !recovering) {
+          <button class="button plain demo-login" (click)="toggleRecovery()">{{ t('Olvidé mi usuario o contraseña') }}</button>
+        }
+        @if (options().registration && !recovering) {
+          <button class="button outline demo-login" [disabled]="busy()" (click)="toggleRegistration()">{{ registering ? t('Volver a iniciar sesión') : t('Registrarme con invitación') }}</button>
+        }
+        @if (options().demo) { <button class="button outline demo-login" (click)="signIn(true)" [disabled]="busy()">{{ t('Entrar como candidato de prueba') }}</button> }
+      </div>
+    </main>
+  </div>
+} @else {
+<div class="shell">
+  <aside class="sidebar" [class.mobile-open]="menu">
+    <button class="brand" (click)="go('home')">
+      <span class="brand-icon"><lucide-icon name="radar" [size]="23"></lucide-icon></span>
+      <span>Radar<span class="brand-accent">Laboral</span><small>{{ t('ESPACIO DE BÚSQUEDA') }}</small></span>
+    </button>
+    <nav [attr.aria-label]="t('Navegación principal')">
+      @for (item of visibleNav; track item.id) {
+        <button [class.selected]="views() === item.id" (click)="go(item.id)" [attr.aria-current]="views() === item.id ? 'page' : null">
+          <lucide-icon [name]="item.icon" [size]="19"></lucide-icon>{{ t(item.label) }}
+        </button>
+      }
+    </nav>
+    <div class="sidebar-bottom">
+      @if (admin) { <a href="/swagger-ui/index.html" target="_blank" rel="noopener"><lucide-icon name="code-xml" [size]="17"></lucide-icon> API · Swagger <lucide-icon name="arrow-up-right" [size]="14"></lucide-icon></a> }
+      <div class="account-footer"><strong>{{ user.username }}</strong>@if (user; as account) { <small>{{ t(roleNames[account.role]) }}</small> }<button class="button plain" [disabled]="busy()" (click)="signOut()">{{ t('Cerrar sesión') }}</button></div>
+      @if (options().demo) { <div class="demo-state"><span></span> {{ t('Entorno de demostración') }}</div> }
+    </div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <div class="breadcrumb">
+        <button class="icon-button mobile-toggle" [attr.aria-label]="t('Abrir navegación')" (click)="menu = !menu"><lucide-icon name="menu" [size]="21"></lucide-icon></button>
+        <span class="crumb-root">{{ t('Espacio de trabajo') }}</span><lucide-icon class="crumb-root" name="chevron-right" [size]="14"></lucide-icon><strong>{{ t(title) }}</strong>
+      </div>
+      <div class="profile-picker">
+        <button class="profile-trigger" (click)="profileMenu = !profileMenu" [attr.aria-expanded]="profileMenu" [disabled]="busy()">
+          <span class="profile-symbol"><lucide-icon name="users-round" [size]="16"></lucide-icon></span>
+          <span><small>{{ t('Perfil activo') }}</small><b>{{ profile?.name || t('Seleccionar perfil') }}</b></span>
+          <lucide-icon name="chevron-down" [size]="16"></lucide-icon>
+        </button>
+        @if (profileMenu) {
+          <div class="profile-options">
+            @for (item of profiles(); track item.id) {
+              <button (click)="select(item.id)">{{ item.name }} @if (item.id === active()) { <lucide-icon name="check" [size]="16"></lucide-icon> }</button>
+            }
+            <button (click)="profileMenu = false; openProfile()"><lucide-icon name="plus" [size]="15"></lucide-icon> {{ t('Nuevo perfil') }}</button>
+          </div>
+        }
+      </div>
+    </header>
+
+    <main>
+      @if (!dialog && (notice() || error())) {
+        <div class="feedback" [class.error]="error()" role="status">{{ t(error() || notice()) }}
+          <button class="icon-button" [attr.aria-label]="t('Cerrar aviso')" (click)="error.set(''); notice.set('')"><lucide-icon name="x" [size]="16"></lucide-icon></button>
+        </div>
+      }
+
+      @if (views() === 'home') {
+        <section class="hero">
+          <div class="hero-art" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b><span></span></div>
+          <div class="hero-content">
+            <div class="eyebrow"><lucide-icon name="sparkles" [size]="15"></lucide-icon> {{ t('TU BÚSQUEDA DE EMPLEO') }}</div>
+            <h1>{{ t('Tu próximo paso profesional empieza aquí.') }}</h1>
+            <p>{{ t('Descubre vacantes afines a tu experiencia y haz seguimiento a tus postulaciones en un solo lugar.') }}</p>
+            <div class="actions">
+              <button class="button primary" (click)="profile ? go('jobs') : openProfile()">{{ profile ? t('Explorar vacantes') : t('Crear mi perfil') }} <lucide-icon name="arrow-up-right" [size]="17"></lucide-icon></button>
+              <button class="button hero-secondary" (click)="go('profiles')"><lucide-icon name="file-text" [size]="17"></lucide-icon> {{ t('Mi hoja de vida') }}</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="metrics" [attr.aria-label]="t('Actividad del perfil')">
+          @for (metric of metrics; track metric.title) {
+            <button class="metric" (click)="trackingFilter = metric.title === 'Entrevistas' ? 'INTERVIEW' : metric.title === 'Por postular' ? 'SAVED' : ''; go(metric.page)">
+              <span class="metric-top"><span class="metric-icon" [class]="metric.theme"><lucide-icon [name]="metric.icon" [size]="19"></lucide-icon></span><lucide-icon name="arrow-up-right" [size]="16"></lucide-icon></span>
+              <strong>{{ metric.value }}</strong><b>{{ t(metric.title) }}</b><small>{{ t(metric.hint) }}</small>
+            </button>
+          }
+        </section>
+
+        @if (daily().length) {
+          <section class="section">
+            <div class="section-head"><div><h2>{{ t('Selección diaria') }}</h2><p>{{ t('Última revisión: {date}.', { date: (daily()[0].reviewed_on | date:'shortDate':'UTC':languageTag) || '' }) }}</p></div></div>
+            <div class="job-list">
+              @for (job of daily(); track job.profileId + '-' + job.id) {
+                <div class="job-row">
+                  <span class="company-icon green"><lucide-icon name="target" [size]="20"></lucide-icon></span>
+                  <div class="job-name"><strong>{{ job.title }}</strong><small>{{ job.company }} · {{ job.location }} · {{ profileName(job.profileId) }}</small></div>
+                  <span class="match">{{ job.score }}{{ t('% afinidad') }}</span>
+                  @if (job.source !== 'DEMO') {
+                    <a [href]="job.url" target="_blank" rel="noopener" class="button outline">{{ t('Ver oferta') }} <lucide-icon name="external-link" [size]="15"></lucide-icon></a>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+        }
+        <section class="section">
+          <div class="section-head"><div><h2>{{ t('Vacantes recomendadas') }}</h2><p>{{ t('Ordenadas por afinidad con los perfiles mostrados.') }}</p></div><button class="button plain" (click)="go('jobs')">{{ t('Ver todas') }} <lucide-icon name="arrow-up-right" [size]="16"></lucide-icon></button></div>
+          <div class="job-list">
+            @for (job of recommendations.slice(0, 3); track job.id) {
+              <ng-container *ngTemplateOutlet="jobRow; context: { $implicit: job }"></ng-container>
+            } @empty {
+              <div class="empty"><lucide-icon name="target" [size]="24"></lucide-icon><strong>{{ busy() ? t('Cargando vacantes…') : t('Aún no hay coincidencias') }}</strong><p>{{ t('Completa tu perfil o agrega vacantes para calcular la afinidad.') }}</p></div>
+            }
+          </div>
+        </section>
+      }
+
+      @if (views() === 'jobs') {
+        <div class="page-head"><div><h1>{{ t('Vacantes') }}</h1><p>{{ t('Encuentra oportunidades y guárdalas para postularte.') }}</p></div>
+          <div class="actions"><a class="button outline" [href]="searchLink()" target="_blank" rel="noopener"><lucide-icon name="linkedin" [size]="17"></lucide-icon> {{ t('Buscar en LinkedIn') }}</a>
+          @if (!admin || !profile || profile.owner === user.username) { <button class="button primary" (click)="openVacancy()"><lucide-icon name="plus" [size]="18"></lucide-icon> {{ t('Agregar vacante') }}</button> }</div>
+        </div>
+        <div class="active-search-filters">
+          <label>{{ t('Perfiles de búsqueda') }}
+            <select [attr.aria-label]="t('Perfiles de búsqueda')" [ngModel]="searchProfile()" (ngModelChange)="searchProfile.set($event)">
+              <option [ngValue]="0">{{ t('Todos mis perfiles') }}</option>
+              @for (item of availableSearchProfiles; track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }
+            </select>
+          </label>
+          @for (item of availableSearchProfiles; track item.id) {
+            @if ((searchProfile() === item.id) || (!searchProfile() && item.owner === user.username)) {
+              <div><strong>{{ t('Filtros de') }} {{ item.name }}</strong><p>{{ preferenceSummary(item.preferences) || t('Sin restricciones adicionales') }}</p></div>
+              <button class="button outline" (click)="openProfile(item)">{{ t('Editar filtros') }}</button>
+            }
+          }
+        </div>
+        <div class="actions external-sources" [attr.aria-label]="t('Búsquedas externas')">
+          <a class="button outline" [href]="searchLink('indeed')" target="_blank" rel="noopener">Indeed <lucide-icon name="external-link" [size]="15"></lucide-icon></a>
+          <a class="button outline" [href]="searchLink('google')" target="_blank" rel="noopener">Google <lucide-icon name="external-link" [size]="15"></lucide-icon></a>
+          <a class="button outline" [href]="searchLink('elempleo')" target="_blank" rel="noopener">elempleo.com <lucide-icon name="external-link" [size]="15"></lucide-icon></a>
+        </div>
+        <div class="toolbar">
+          <label class="search"><lucide-icon name="search" [size]="18"></lucide-icon><input [(ngModel)]="query" [attr.placeholder]="t('Buscar por cargo, empresa o habilidad')" [attr.aria-label]="t('Buscar vacantes')"></label>
+          @if (operator && options().discovery) { <button class="button outline" (click)="refreshJobs()" [disabled]="busy()"><lucide-icon name="refresh-cw" [size]="16"></lucide-icon> {{ t('Actualizar fuentes') }}</button> }
+        </div>
+        <div class="job-list">
+          @for (job of visibleJobs; track job.id) { <ng-container *ngTemplateOutlet="jobRow; context: { $implicit: job }"></ng-container> }
+          @empty { <div class="empty"><lucide-icon name="briefcase-business" [size]="24"></lucide-icon><strong>{{ busy() ? t('Cargando vacantes…') : t('Sin vacantes para mostrar') }}</strong><p>{{ profile ? t('Revisa los filtros o prueba otra búsqueda. Las ofertas con datos insuficientes se excluyen cuando hay filtros.') : t('Crea un perfil para consultar las vacantes.') }}</p></div> }
+        </div>
+      }
+
+      @if (views() === 'tracking') {
+        <div class="page-head"><div><h1>{{ t('Postulaciones') }}</h1><p>{{ t('Consulta las postulaciones de los perfiles mostrados.') }}</p></div><button class="button primary" (click)="go('jobs')">{{ t('Explorar vacantes') }} <lucide-icon name="arrow-up-right" [size]="17"></lucide-icon></button></div>
+        <div class="toolbar"><label class="filter">{{ t('Estado') }} <select [(ngModel)]="trackingFilter"><option value="">{{ t('Todos los estados') }}</option>@for (status of statuses; track status) { <option [value]="status">{{ t(labels[status]) }}</option> }</select></label></div>
+        <div class="job-list">
+          @for (item of visibleApplications; track item.id) {
+            <div class="job-row">
+              <span class="company-icon blue"><lucide-icon name="briefcase-business" [size]="20"></lucide-icon></span>
+              <div class="job-name"><strong>{{ item.title }}</strong><small>{{ item.company }} · {{ profileName(item.profileId) }} · {{ item.updated_at | date:'shortDate':undefined:languageTag }}</small>@if (item.notes) { <small>{{ item.notes }}</small> }</div>
+              <span class="pill" [class]="item.status.toLowerCase()">{{ t(labels[item.status]) }}</span>
+              <button class="button outline" (click)="editTracking(item)">{{ t('Actualizar') }}</button>
+            </div>
+          } @empty { <div class="empty"><lucide-icon name="list-checks" [size]="24"></lucide-icon><strong>{{ t('Sin postulaciones en esta vista') }}</strong><p>{{ t('Guarda una vacante o registra una postulación para empezar.') }}</p></div> }
+        </div>
+      }
+
+      @if (views() === 'profiles') {
+        <div class="page-head"><div><h1>{{ t('Mis perfiles') }}</h1><p>{{ t('Organiza búsquedas distintas con su propia hoja de vida y cuenta vinculada.') }}</p></div><div class="actions"><label class="button primary upload" [class.disabled]="busy()"><lucide-icon name="upload" [size]="17"></lucide-icon> {{ t('Crear desde hoja de vida') }}<input type="file" [attr.aria-label]="t('Crear perfil desde hoja de vida')" accept=".pdf,.txt" (change)="createFromResume($event)" [disabled]="busy()"></label><button class="button outline" (click)="openProfile()"><lucide-icon name="plus" [size]="18"></lucide-icon> {{ t('Nuevo perfil manual') }}</button></div></div>
+        <div class="profile-grid">
+          @for (item of profiles(); track item.id) {
+            <article class="panel profile-card">
+              <div class="section-head"><span class="metric-icon purple"><lucide-icon name="users-round" [size]="21"></lucide-icon></span>@if (item.id === active()) { <span class="pill">{{ t('Perfil activo') }}</span> }</div>
+              <h2>{{ item.name }}</h2><p>{{ item.roles }}</p>
+              @if (preferenceSummary(item.preferences); as preferences) { <p class="profile-preferences">{{ preferences }}</p> }@if (admin && item.owner) { <p>{{ t('Usuario:') }} {{ item.owner }}</p> }
+              <div class="profile-section"><h3><lucide-icon name="file-text" [size]="17"></lucide-icon> {{ t('Hoja de vida') }}</h3><p>{{ item.cv_name || t('PDF con texto o TXT · Hasta 5 MB') }}</p>
+                <div class="tags">@for (skill of item.skills.split(', '); track skill) { @if (skill) { <span>{{ skill }}</span> } }</div>
+                <div class="actions">
+                  <label class="button outline upload" [class.disabled]="busy()"><lucide-icon name="upload" [size]="16"></lucide-icon>{{ item.cv_name ? t('Reemplazar archivo') : t('Subir hoja de vida') }}<input type="file" accept=".pdf,.txt" (change)="upload($event, item.id)" [disabled]="busy()"></label>
+                  @if (item.cv_name) { <button class="button plain" [disabled]="busy()" (click)="removeResume(item.id)">{{ t('Quitar análisis') }}</button> }
+                </div>
+              </div>
+              <div class="profile-section"><h3><lucide-icon name="linkedin" [size]="17"></lucide-icon> LinkedIn</h3><p>{{ item.linkedin_name || t('Cuenta sin vincular') }}</p>
+                @if (item.linkedin_name) { <button class="button outline" [disabled]="busy()" (click)="disconnect(item.id)">{{ t('Desvincular') }}</button> }
+                @else if (options().linkedin) { <button class="button outline" [disabled]="busy()" (click)="connect(item.id)">{{ t('Vincular cuenta') }}</button> }
+                @else { <small>{{ t('OAuth se habilita en la configuración del servidor.') }}</small> }
+              </div>
+              <div class="actions profile-footer"><button class="button outline" (click)="openProfile(item)">{{ t('Editar perfil') }}</button>@if (item.owner === user.username) { @if (item.cv_name) { <button class="button outline" (click)="openResumeDraft(item.id)">{{ t('Versión ATS') }}</button> } <button class="button outline" (click)="openAgent(item)">{{ t('Agente de postulación') }}</button> }@if (item.id !== active()) { <button class="button plain" [disabled]="busy()" (click)="select(item.id)">{{ t('Activar perfil') }}</button> }</div>
+            </article>
+          } @empty { <div class="empty panel"><lucide-icon name="users-round" [size]="24"></lucide-icon><strong>{{ t('Crea tu primer perfil') }}</strong><p>{{ t('Agrega cargos objetivo y analiza tu hoja de vida.') }}</p></div> }
+        </div>
+      }
+
+      @if (views() === 'accounts' && admin) {
+        <div class="page-head"><div><h1>{{ t('Administración') }}</h1><p>{{ t('Gestiona las cuentas y los permisos de la plataforma.') }}</p></div><button class="button primary" (click)="openAccount()"><lucide-icon name="plus" [size]="18"></lucide-icon> {{ t('Crear usuario') }}</button></div>
+        @if (overview(); as data) {
+          <section class="metrics admin-metrics" [attr.aria-label]="t('Totales de la plataforma')">
+            <div class="metric"><strong>{{ data.users }}</strong><b>{{ t('Usuarios') }}</b></div>
+            <div class="metric"><strong>{{ data.profiles }}</strong><b>{{ t('Perfiles') }}</b></div>
+            <div class="metric"><strong>{{ data.applications }}</strong><b>{{ t('Postulaciones') }}</b></div>
+            <div class="metric"><strong>{{ data.vacancies }}</strong><b>{{ t('Vacantes') }}</b></div>
+          </section>
+        }
+        <div class="job-list">
+          @for (account of users(); track account.id) {
+            <div class="job-row">
+              <span class="company-icon purple"><lucide-icon name="users-round" [size]="20"></lucide-icon></span>
+              <div class="job-name"><strong>{{ account.username }}</strong><small>{{ t(roleNames[account.role]) }} · {{ t('{count} perfil(es)', { count: account.profiles }) }}</small></div>
+              <span class="pill" [class.closed]="!account.enabled">{{ account.enabled ? t('Activo') : t('Desactivado') }}</span>
+              @if (account.id !== user.id) { <button class="button outline" (click)="openAccount(account)">{{ t('Gestionar') }}</button> }
+            </div>
+          }
+        </div>
+      }
+
+      @if (views() === 'catalog' && operator) {
+        <div class="page-head"><div><h1>{{ t('Catálogo público') }}</h1><p>{{ t('Gestiona la visibilidad de las vacantes compartidas.') }}</p></div>
+          @if (options().discovery) { <button class="button outline" (click)="refreshJobs()" [disabled]="busy()"><lucide-icon name="refresh-cw" [size]="16"></lucide-icon> {{ t('Actualizar fuentes') }}</button> }
+        </div>
+        <div class="job-list">
+          @for (job of catalog(); track job.id) {
+            <div class="job-row">
+              <span class="company-icon blue"><lucide-icon name="briefcase-business" [size]="20"></lucide-icon></span>
+              <div class="job-name"><strong>{{ job.title }}</strong><small>{{ job.company }} · {{ job.source }}</small></div>
+              <span class="pill" [class.closed]="!job.active || !job.upstream_active">{{ !job.active ? t('Oculta') : job.upstream_active ? t('Visible') : t('Retirada de origen') }}</span>
+              <div class="actions"><button class="button outline" (click)="editCatalogFacts(job)">{{ t('Editar datos') }}</button><button class="button outline" [disabled]="busy()" (click)="moderate(job)">{{ job.active ? t('Ocultar') : t('Mostrar') }}</button></div>
+            </div>
+          } @empty { <div class="empty"><strong>{{ busy() ? t('Cargando catálogo…') : t('Sin vacantes compartidas') }}</strong></div> }
+        </div>
+      }
+
+      @if (views() === 'settings') {
+        <div class="page-head"><div><h1>{{ t('Configuración') }}</h1><p>{{ t('Consulta las integraciones de tu espacio de trabajo.') }}</p></div></div>
+        <div class="panel settings-list">
+          @if (user; as account) {
+            @if (!options().demo) {
+              <div class="setting"><span class="metric-icon purple"><lucide-icon name="users-round" [size]="19"></lucide-icon></span><div><h3>{{ account.username }}</h3><p>{{ t(roleNames[account.role]) }}</p></div><div class="actions"><button class="button outline" (click)="openPassword()">{{ t('Cambiar contraseña') }}</button><button class="button outline" (click)="openRecoveryCode()">{{ t('Código de recuperación') }}</button></div></div>
+            }
+          }
+          <div class="setting"><span class="metric-icon blue"><lucide-icon name="linkedin" [size]="19"></lucide-icon></span><div><h3>LinkedIn</h3><p>{{ t('Vincula una identidad por perfil y abre la búsqueda oficial. El envío se realiza en la vacante original.') }}</p></div><span class="pill">{{ options().linkedin ? t('Configurado') : t('Sin configurar') }}</span></div>
+          <div class="setting"><span class="metric-icon green"><lucide-icon name="refresh-cw" [size]="19"></lucide-icon></span><div><h3>{{ t('Bolsas de Greenhouse') }}</h3><p>{{ t('Actualización automática cada hora para las bolsas configuradas en el servidor.') }}</p></div><span class="pill">{{ options().discovery ? t('Activas') : t('Sin configurar') }}</span></div>
+          <div class="setting"><span class="metric-icon purple"><lucide-icon name="mail" [size]="19"></lucide-icon></span><div><h3>{{ t('Notificaciones por correo') }}</h3><p>{{ t('Al registrar una postulación enviada, se notifica al correo del perfil si SMTP está habilitado.') }}</p></div><span class="pill">{{ options().mail ? t('Configuradas') : t('Sin configurar') }}</span></div>
+        </div>
+      }
+    </main>
+  </div>
+</div>
+
+<ng-template #jobRow let-job>
+  <div class="job-row">
+    <span class="company-icon" [class.blue]="job.id % 3 === 1" [class.purple]="job.id % 3 === 2" [class.green]="job.id % 3 === 0"><lucide-icon [name]="job.id % 2 ? 'code-xml' : 'network'" [size]="21"></lucide-icon></span>
+    <div class="job-name"><button (click)="show(job)">{{ job.title }}</button><small>{{ job.company }} <span class="dot">·</span> <lucide-icon name="map-pin" [size]="13"></lucide-icon>{{ job.location }} @if (job.source === 'DEMO') { <span class="dot">·</span> {{ t('Ejemplo') }} }</small><small>{{ jobProfiles(job) }}</small></div>
+    <span class="match" [class.neutral]="job.score === 0"><lucide-icon name="target" [size]="14"></lucide-icon>{{ job.score }}{{ t('% afinidad') }}</span>
+    <button class="icon-button save" [disabled]="busy()" (click)="saveJob(job)" [attr.aria-label]="t('Guardar {title}', { title: job.title })"><lucide-icon name="bookmark" [size]="18"></lucide-icon></button>
+    <button class="icon-button job-open" (click)="show(job)" [attr.aria-label]="t('Ver {title}', { title: job.title })"><lucide-icon name="arrow-up-right" [size]="19"></lucide-icon></button>
+  </div>
+</ng-template>
+
+@if (dialog) {
+  <div class="overlay" (click)="dialog = ''" (keydown.escape)="dialog = ''">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title" (click)="$event.stopPropagation()">
+      <button class="icon-button close" [attr.aria-label]="t('Cerrar ventana')" (click)="dialog = ''"><lucide-icon name="x" [size]="21"></lucide-icon></button>
+      @if (error()) { <div class="feedback error" role="alert">{{ t(error()) }}</div> }
+      @if (dialog === 'resume-draft') {
+        <h2 id="dialog-title">{{ t('Borrador de hoja de vida ATS') }}</h2>
+        <button class="button outline" (click)="configureDraftProfile()">{{ t('Configurar búsqueda del perfil') }}</button>
+        @if (resumeDraft(); as draft) {
+          @switch (draft.state) {
+            @case ('NONE') { <p>{{ t('Sube o reemplaza la hoja de vida de este perfil para generar el borrador.') }}</p> }
+            @case ('QUEUED') { <p role="status">{{ t('La hoja de vida está en cola para revisión.') }}</p> }
+            @case ('RUNNING') { <p role="status">{{ t('El agente está preparando el borrador.') }}</p> }
+            @case ('BASE') { <p>{{ t('Versión base con formato de texto. Para generar la reescritura se necesita un modelo configurado y un documento de hasta 24 000 caracteres.') }}</p> }
+            @case ('FAILED') { <p>{{ t('El agente no pudo terminar la reescritura. Puedes descargar la versión base o volver a cargar la hoja de vida para intentarlo de nuevo.') }}</p> }
+            @case ('READY') { <p>{{ t('Revisa cargos, fechas y cifras antes de usar el borrador. Si el original aporta menos de tres funciones o logros, aparecerán los que tienen respaldo.') }}</p> }
+          }
+          @if (draft.text && draft.state !== 'QUEUED' && draft.state !== 'RUNNING') {
+            <pre class="resume-preview" tabindex="0" [attr.aria-label]="t('Contenido del borrador')">{{ draft.text }}</pre>
+            <div class="actions">
+              <a class="button primary" [href]="'/api/profiles/' + draftProfile + '/resume/draft/docx'">{{ t('Descargar Word') }}</a>
+              <button class="button outline" (click)="downloadResumeDraft()">{{ t('Descargar TXT') }}</button>
+            </div>
+          }
+        } @else if (!error()) { <p role="status">{{ t('Cargando borrador…') }}</p> }
+      }
+      @if (dialog === 'agent') {
+        <h2 id="dialog-title">{{ t('Agente de postulación') }}</h2>
+        @if (agent(); as settings) {
+          @if (!settings.available) {
+            <p>{{ t('La instalación requiere un modelo de IA y destinos autorizados para activar el agente.') }}</p>
+          }
+          @if (settings.enabled) {
+            <p>{{ t('Activado para') }} {{ settings.email }} · {{ settings.filename }}</p>
+            @if (settings.accountLimit === 3) { <p>{{ t('Renueva la autorización para habilitar hasta seis intentos por cuenta.') }}</p> }
+            <button class="button outline" (click)="disableAgent()" [disabled]="busy()">{{ t('Desactivar y retirar adjunto') }}</button>
+          }
+          @if (settings.available) {
+            <form (ngSubmit)="saveAgent()">
+              <label>{{ t('Nombre completo') }} <input name="agentName" [(ngModel)]="agentForm.name" maxlength="120" required></label>
+              <label>{{ t('Correo autorizado') }} <input type="email" name="agentEmail" [(ngModel)]="agentForm.email" maxlength="254" required></label>
+              <label>{{ t('Hoja de vida para adjuntar') }} <input type="file" accept=".pdf,.txt" (change)="chooseAgentFile($event)" required></label>
+              <label class="checkbox"><input type="checkbox" name="agentConsent" [(ngModel)]="agentForm.consent"> {{ t('Autorizo hasta tres intentos por perfil y seis por cuenta cada 24 horas, y el envío de este archivo a los destinos configurados.') }}</label>
+              <button class="button primary" type="submit" [disabled]="busy() || !agentForm.file || !agentForm.consent">{{ settings.enabled ? t('Guardar autorización y archivo') : t('Activar agente') }}</button>
+            </form>
+          }
+          @if (agentAttempts().length) {
+            <section class="tracking-history" [attr.aria-label]="t('Actividad del agente')">
+              <h3>{{ t('Actividad del agente') }}</h3>
+              @for (attempt of agentAttempts(); track attempt.id) {
+                <div><strong>{{ attempt.title }} · {{ attempt.company }}</strong><p>{{ attempt.channel === 'EMAIL' ? t('Correo') : t('Formulario') }} · {{ t(attemptLabels[attempt.status]) }}</p><small>{{ attempt.started_at | date:'short':undefined:languageTag }}</small></div>
+              }
+            </section>
+          }
+        }
+      }
+      @if (dialog === 'catalog-facts') {
+        <h2 id="dialog-title">{{ t('Datos de la vacante') }}</h2>
+        <p>{{ catalogFacts.title }}</p>
+        <form (ngSubmit)="saveCatalogFacts()">
+          <radar-search-filters [value]="catalogFacts.values" [facts]="true" [locale]="locale"/>
+          <button class="button primary" type="submit" [disabled]="busy()">{{ t('Guardar datos') }}</button>
+        </form>
+      }
+      @if (dialog === 'profile') {
+        <h2 id="dialog-title">{{ profileForm.id ? t('Editar perfil') : t('Nuevo perfil') }}</h2>
+        <form (ngSubmit)="saveProfile()">
+          <label>{{ t('Nombre del perfil') }} <input name="name" [(ngModel)]="profileForm.name" maxlength="100" required [attr.placeholder]="t('Ej. Desarrollo Java')"></label>
+          <label>{{ t('Cargos objetivo') }} <input name="roles" [(ngModel)]="profileForm.roles" maxlength="300" required [attr.placeholder]="t('Ej. Java Backend, Tech Lead')"><small>{{ t('Separa los cargos con comas.') }}</small></label>
+          <label>{{ t('Correo de notificación') }} <input name="email" type="email" [(ngModel)]="profileForm.email" maxlength="254" placeholder="nombre@ejemplo.com"></label>
+          <label>{{ t('Idioma de la plataforma') }}
+            <select name="profileLocale" [attr.aria-label]="t('Idioma de la plataforma')" [(ngModel)]="profileForm.uiLocale">
+              @for (language of platformLanguages; track language.id) { <option [value]="language.id" [attr.lang]="language.tag">{{ language.label }}</option> }
+            </select>
+          </label>
+          <radar-search-filters [value]="profileForm.preferences" [locale]="locale"/>
+          <button class="button primary" type="submit" [disabled]="busy()">{{ t('Guardar perfil') }}</button>
+        </form>
+      }
+      @if (dialog === 'vacancy') {
+        <h2 id="dialog-title">{{ t('Agregar vacante') }}</h2>
+        <form (ngSubmit)="importJob()">
+          <label>{{ t('Cargo') }} <input name="title" [(ngModel)]="jobForm.title" maxlength="200" required></label>
+          <label>{{ t('Empresa') }} <input name="company" [(ngModel)]="jobForm.company" maxlength="160" required></label>
+          <label>{{ t('Ubicación') }} <input name="location" [(ngModel)]="jobForm.location" maxlength="160" required></label>
+          <label>{{ t('Enlace de la vacante') }} <input type="url" name="url" [(ngModel)]="jobForm.url" maxlength="1500" required placeholder="https://www.linkedin.com/jobs/view/…"></label>
+          <label>{{ t('Descripción') }} <textarea name="description" [(ngModel)]="jobForm.description" maxlength="20000" required rows="4"></textarea></label>
+          <radar-search-filters [value]="jobForm.facts" [facts]="true" [locale]="locale"/>
+          <button class="button primary" type="submit" [disabled]="busy()">{{ t('Agregar al radar') }}</button>
+        </form>
+      }
+      @if (dialog === 'details' && detail; as job) {
+        <h2 id="dialog-title">{{ job.title }}</h2><p>{{ job.company }} · {{ job.location }} @if (job.source === 'DEMO') { {{ t('· Vacante de ejemplo') }} }</p>
+        <div class="tags">@for (skill of job.skills; track skill) { <span>{{ skill }}</span> }</div>
+        <p class="description">{{ job.description }}</p>
+        <div class="actions">
+          @if (job.source !== 'DEMO') { <a class="button primary" [href]="job.url" target="_blank" rel="noopener">{{ t('Abrir vacante original') }} <lucide-icon name="external-link" [size]="16"></lucide-icon></a> }
+          @if (!tracked(job.id, detailProfile)) { <button class="button outline" [disabled]="busy()" (click)="track(job, 'SAVED', detailProfile)">{{ t('Guardar') }}</button> }
+          @if (!applied(job.id) && (!tracked(job.id, detailProfile) || tracked(job.id, detailProfile)?.status === 'SAVED')) {
+            <button class="button outline" [disabled]="busy()" (click)="track(job, 'SENT', detailProfile)">{{ job.source === 'DEMO' ? t('Simular postulación') : t('Ya me postulé') }}</button>
+          }
+        </div>
+        <label>{{ t('Perfil para la postulación') }}
+          <select [attr.aria-label]="t('Perfil para la postulación')" [(ngModel)]="detailProfile">
+            @for (id of job.profileIds; track id) { <option [ngValue]="id">{{ profileName(id) }}</option> }
+          </select>
+        </label>
+        @if (applied(job.id)) { <p>{{ t('Ya hay una postulación registrada para esta vacante.') }}</p> }
+
+      }
+      @if (dialog === 'account' && admin) {
+        <h2 id="dialog-title">{{ accountForm.id ? t('Gestionar usuario') : t('Crear usuario') }}</h2>
+        <form (ngSubmit)="saveAccount()">
+          <label>{{ t('Usuario') }} <input name="accountUsername" [(ngModel)]="accountForm.username" minlength="3" maxlength="60" [readOnly]="!!accountForm.id" required></label>
+          <label>{{ t('Rol') }} <select name="role" [(ngModel)]="accountForm.role">@for (role of roleValues; track role) { <option [value]="role">{{ t(roleNames[role]) }}</option> }</select></label>
+          <label>{{ accountForm.id ? t('Nueva contraseña (opcional)') : t('Contraseña inicial') }} <input type="password" name="accountPassword" autocomplete="new-password" [(ngModel)]="accountForm.password" minlength="12" maxlength="72" [required]="!accountForm.id"><small>{{ t('Mínimo 12 caracteres.') }}</small></label>
+          @if (accountForm.id) { <label class="checkbox"><input type="checkbox" name="enabled" [(ngModel)]="accountForm.enabled"> {{ t('Cuenta habilitada') }}</label> }
+          <button class="button primary" type="submit" [disabled]="busy()">{{ t('Guardar usuario') }}</button>
+        </form>
+      }
+      @if (dialog === 'recovery-code') {
+        <h2 id="dialog-title">{{ t('Código de recuperación') }}</h2>
+        <p>{{ t('Guárdalo en un lugar privado. Un código nuevo invalida el anterior y solo se puede usar una vez.') }}</p>
+        @if (recoveryCode(); as code) {
+          <input type="text" readonly [attr.aria-label]="t('Código de recuperación')" [value]="code" (focus)="$any($event.target).select()" autocomplete="off">
+        }
+        <button class="button primary" (click)="generateRecoveryCode()" [disabled]="busy()">{{ t('Generar código de recuperación') }}</button>
+      }
+      @if (dialog === 'password') {
+        <h2 id="dialog-title">{{ t('Cambiar contraseña') }}</h2>
+        <form (ngSubmit)="updatePassword()">
+          <label>{{ t('Contraseña actual') }} <input type="password" name="currentPassword" autocomplete="current-password" [(ngModel)]="passwordForm.currentPassword" maxlength="72" required></label>
+          <label>{{ t('Nueva contraseña') }} <input type="password" name="newPassword" autocomplete="new-password" [(ngModel)]="passwordForm.password" minlength="12" maxlength="72" required><small>{{ t('Mínimo 12 caracteres.') }}</small></label>
+          <button class="button primary" type="submit" [disabled]="busy()">{{ t('Actualizar contraseña') }}</button>
+        </form>
+      }
+      @if (dialog === 'track') {
+        <h2 id="dialog-title">{{ t('Actualizar seguimiento') }}</h2><p>{{ application?.title }} · {{ application?.company }}</p>
+        <form (ngSubmit)="saveTracking()">
+          <label>{{ t('Estado') }} <select name="status" [(ngModel)]="trackForm.status">@for (status of statuses; track status) { <option [value]="status">{{ t(labels[status]) }}</option> }</select></label>
+          <label>{{ t('Notas') }} <textarea name="notes" [(ngModel)]="trackForm.notes" rows="4" maxlength="2000" [attr.placeholder]="t('Respuesta recibida, fecha de entrevista o próximos pasos')"></textarea></label>
+          <button class="button primary" type="submit" [disabled]="busy()">{{ t('Guardar seguimiento') }}</button>
+        </form>
+        @if (history().length) {
+          <section class="tracking-history" [attr.aria-label]="t('Historial de estados')">
+            <h3>{{ t('Historial') }}</h3>
+            @for (event of history(); track $index) {
+              <div><strong>{{ t(labels[event.status]) }}</strong><small>{{ event.recorded_at | date:'short':undefined:languageTag }}</small>@if (event.notes) { <p>{{ event.notes }}</p> }</div>
+            }
+          </section>
+        }
+      }
+    </section>
+  </div>
+}
+
+}
