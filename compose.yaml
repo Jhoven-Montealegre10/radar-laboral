@@ -1,0 +1,62 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:${RADAR_PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      DATABASE_URL: jdbc:postgresql://db:5432/radar
+      DATABASE_USER: radar
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-radar_demo_local}
+      DEMO: ${DEMO:-true}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      REGISTRATION_INVITE: ${REGISTRATION_INVITE:-}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      GREENHOUSE_BOARDS: ${GREENHOUSE_BOARDS:-}
+      DAILY_CRON: ${DAILY_CRON:-0 15 8 * * *}
+      DAILY_ZONE: ${DAILY_ZONE:-America/Bogota}
+      AGENT_MODEL: ${AGENT_MODEL:-}
+      AGENT_MODEL_URL: ${AGENT_MODEL_URL:-http://host.docker.internal:11434}
+      SEARCH_MODEL: ${SEARCH_MODEL:-${AGENT_MODEL:-}}
+      SEARCH_MODEL_URL: ${SEARCH_MODEL_URL:-${AGENT_MODEL_URL:-http://host.docker.internal:11434}}
+      RESUME_MODEL: ${RESUME_MODEL:-${AGENT_MODEL:-}}
+      RESUME_MODEL_URL: ${RESUME_MODEL_URL:-${AGENT_MODEL_URL:-http://host.docker.internal:11434}}
+      AGENT_CONFIG: ${AGENT_CONFIG:-}
+      LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}
+      LINKEDIN_CLIENT_SECRET: ${LINKEDIN_CLIENT_SECRET:-}
+      LINKEDIN_REDIRECT_URI: ${LINKEDIN_REDIRECT_URI:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: ${SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH:-false}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/session"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 15s
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: radar
+      POSTGRES_USER: radar
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-radar_demo_local}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U radar -d radar"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:

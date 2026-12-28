@@ -4,3 +4,5 @@ frontend/dist/
 frontend/.angular/
 .env
 agent-config.json
+.env.piloto
+compose.override.yaml

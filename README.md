@@ -2,7 +2,45 @@
 
 Aplicación en español para buscar vacantes con perfiles independientes y dar seguimiento a las postulaciones. Angular se incluye en el JAR y Spring Boot sirve la interfaz, la API y Swagger en el mismo origen. PostgreSQL almacena perfiles, vacantes, seguimiento y notificaciones pendientes.
 
-## Ejecutar
+## Arranque rápido con Docker
+
+Instala Docker Desktop o Docker Engine con Compose v2. Abre en VS Code la carpeta del repositorio y ejecuta en la terminal:
+
+```bash
+docker compose up --build -d --wait
+```
+
+Abre [http://localhost:3000](http://localhost:3000) y pulsa **Entrar como candidato de prueba**. El primer arranque descarga las imágenes, compila Angular y Java, ejecuta sus pruebas y espera a que PostgreSQL y la aplicación estén listos. En el equipo solo necesitas Docker para este flujo.
+
+```bash
+docker compose logs -f app
+docker compose down
+```
+
+`down` detiene los servicios y conserva los datos en un volumen. Para volver a iniciar la demo, ejecuta `docker compose up -d --wait`. Si el puerto 3000 está ocupado, añade `RADAR_PORT=3001` a un archivo `.env` en la raíz y abre [http://localhost:3001](http://localhost:3001).
+
+### Usar cuentas propias con Docker
+
+Crea un archivo `.env.piloto` con `DEMO=false`, `ADMIN_USERNAME=admin`, una `ADMIN_PASSWORD` de al menos 12 caracteres y una `DATABASE_PASSWORD` propia. Para mantener los datos separados de la demo, usa otro nombre de proyecto y un puerto diferente:
+
+```bash
+docker compose --env-file .env.piloto -p radar-piloto up --build -d --wait
+```
+
+Añade `RADAR_PORT=3001` a ese archivo si mantienes la demo en ejecución. Inicia sesión con el administrador que configuraste. Guarda el archivo de entorno en privado. PostgreSQL se comunica con la aplicación en la red interna de Compose y la aplicación solo se publica en la interfaz local por defecto.
+
+Los agentes y las integraciones reales son opcionales y se configuran con las variables indicadas más abajo. Para usar Ollama instalado en el equipo, la URL por defecto dentro del contenedor es `http://host.docker.internal:11434`. Ollama debe escuchar en una interfaz alcanzable desde Docker. Para montar la configuración privada de destinos, añade a un archivo `compose.override.yaml`:
+
+```yaml
+services:
+  app:
+    environment:
+      AGENT_CONFIG: /run/secrets/radar-agent.json
+    volumes:
+      - ./agent-config.json:/run/secrets/radar-agent.json:ro
+```
+
+## Ejecutar sin Docker
 
 Requiere Java 21, Maven 3.9, Node.js 22 o 24 y una base de datos PostgreSQL existente. Spring crea las tablas al arrancar.
 
