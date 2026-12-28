@@ -11,6 +11,17 @@ type Translation = readonly [string, string, string, string];
 type Parameters = Readonly<Record<string, string | number>>;
 
 const TRANSLATIONS: Readonly<Record<string, Translation>> = {
+  "Cargar más": ["Load more","Carregar mais","Afficher plus","Carica altro"],
+  "Ese nombre de usuario está reservado.": ["This username is reserved.","Este nome de usuário está reservado.","Cet identifiant est réservé.","Questo nome utente è riservato."],
+  "Paginación inválida.": ["Invalid pagination.","Paginação inválida.","Pagination invalide.","Paginazione non valida."],
+  "Demasiadas solicitudes. Intenta de nuevo más tarde.": ["Too many requests. Try again later.","Muitas solicitações. Tente novamente mais tarde.","Trop de demandes. Réessayez plus tard.","Troppe richieste. Riprova più tardi."],
+  "Hay demasiados archivos en proceso.": ["Too many files are being processed.","Há arquivos demais sendo processados.","Trop de fichiers sont en cours de traitement.","Troppi file sono in elaborazione."],
+  "La solicitud JSON es demasiado grande.": ["The JSON request is too large.","A solicitação JSON é grande demais.","La requête JSON est trop volumineuse.","La richiesta JSON è troppo grande."],
+  "El archivo está vacío o supera 5 MB.": ["The file is empty or exceeds 5 MB.","O arquivo está vazio ou excede 5 MB.","Le fichier est vide ou dépasse 5 Mo.","Il file è vuoto o supera 5 MB."],
+  "El contenido no corresponde a un PDF.": ["The content is not a PDF.","O conteúdo não corresponde a um PDF.","Le contenu ne correspond pas à un PDF.","Il contenuto non corrisponde a un PDF."],
+  "Usa un archivo TXT codificado en UTF-8.": ["Use a UTF-8 encoded TXT file.","Use um arquivo TXT codificado em UTF-8.","Utilisez un fichier TXT encodé en UTF-8.","Usa un file TXT con codifica UTF-8."],
+  "El contenido no corresponde a un TXT.": ["The content is not a text file.","O conteúdo não corresponde a um TXT.","Le contenu ne correspond pas à un fichier texte.","Il contenuto non corrisponde a un file di testo."],
+  "La hoja de vida contiene demasiado texto.": ["The résumé contains too much text.","O currículo contém texto em excesso.","Le CV contient trop de texte.","Il CV contiene troppo testo."],
   "Recuperar cuenta": ["Recover account", "Recuperar conta", "Récupérer le compte", "Recupera account"],
   "Código de recuperación": ["Recovery code", "Código de recuperação", "Code de récupération", "Codice di recupero"],
   "Olvidé mi usuario o contraseña": ["Forgot my username or password", "Esqueci meu usuário ou senha", "Identifiant ou mot de passe oublié", "Nome utente o password dimenticati"],

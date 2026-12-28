@@ -64,6 +64,13 @@ class RadarApp {
   };
   readonly roleValues = Object.keys(this.roleNames) as Role[];
   readonly users = signal<Account[]>([]);
+  readonly hasMoreUsers = signal(false);
+  readonly hasMoreCatalog = signal(false);
+  readonly hasMoreProfiles = signal(false);
+  readonly hasMoreAttempts = signal(false);
+  readonly hasMoreHistory = signal(false);
+  readonly activityOffset = signal(0);
+  readonly hasMoreActivity = signal(false);
   readonly catalog = signal<CatalogItem[]>([]);
   readonly overview = signal<Overview | null>(null);
   readonly ready = signal(false);
@@ -291,10 +298,31 @@ class RadarApp {
       this.api<Account[]>('/admin/users'), this.api<Overview>('/admin/overview')
     ]);
     this.users.set(users);
+    this.hasMoreUsers.set(users.length === 50);
     this.overview.set(overview);
   }
 
-  private async loadCatalog() { this.catalog.set(await this.api<CatalogItem[]>('/catalog')); }
+  private async loadCatalog() {
+    const rows = await this.api<CatalogItem[]>('/catalog');
+    this.catalog.set(rows);
+    this.hasMoreCatalog.set(rows.length === 50);
+  }
+
+  moreUsers() {
+    void this.run(async () => {
+      const rows = await this.api<Account[]>(`/admin/users?offset=${this.users().length}`);
+      this.users.update(previous => [...previous, ...rows]);
+      this.hasMoreUsers.set(rows.length === 50);
+    });
+  }
+
+  moreCatalog() {
+    void this.run(async () => {
+      const rows = await this.api<CatalogItem[]>(`/catalog?offset=${this.catalog().length}`);
+      this.catalog.update(previous => [...previous, ...rows]);
+      this.hasMoreCatalog.set(rows.length === 50);
+    });
+  }
 
   openAccount(user?: Account) {
     this.error.set('');
@@ -376,24 +404,56 @@ class RadarApp {
     }
   }
 
-  private async loadProfiles() { this.profiles.set(await this.api<Profile[]>('/profiles')); }
+  private async loadProfiles() {
+    const rows = await this.api<Profile[]>('/profiles');
+    this.profiles.set(rows);
+    this.hasMoreProfiles.set(rows.length === 50);
+  }
 
-  private async loadActivity(id = this.active()) {
+  moreProfiles() {
+    void this.run(async () => {
+      const rows = await this.api<Profile[]>(`/profiles?offset=${this.profiles().length}`);
+      this.profiles.update(previous => [...previous, ...rows]);
+      this.hasMoreProfiles.set(rows.length === 50);
+      await this.loadActivity();
+    });
+  }
+
+  moreActivity() {
+    void this.run(() => this.loadActivity(this.active(), this.activityOffset() + 25));
+  }
+
+  private async loadActivity(id = this.active(), offset = 0) {
     const user = this.user;
     if (!user) return;
     const profile = this.profiles().find(item => item.id === id);
-    const account = this.api<ProfileActivity[]>('/workspace/activity');
+    const owned = this.profiles().filter(item => item.owner === user.username);
+    const profileOffsets = owned.length ? Array.from({length: Math.ceil(owned.length / 10)}, (_, page) => page * 10) : [0];
+    const batches = await Promise.all(profileOffsets.map(profileOffset => this.api<ProfileActivity[]>(
+      `/workspace/activity?profileLimit=10&profileOffset=${profileOffset}&limit=25&offset=${offset}`
+    )));
+    let activities = batches.flat();
     if (profile && profile.owner !== user.username && this.admin) {
-      const [activities, vacancies, applications, daily] = await Promise.all([
-        account, this.api<Vacancy[]>(`/profiles/${id}/matches`),
-        this.api<Application[]>(`/profiles/${id}/applications`),
-        this.api<DailyRecommendation[]>(`/profiles/${id}/daily-recommendations`)
+      const [vacancies, applications, daily] = await Promise.all([
+        this.api<Vacancy[]>(`/profiles/${id}/matches?limit=25&offset=${offset}`),
+        this.api<Application[]>(`/profiles/${id}/applications?limit=25&offset=${offset}`),
+        offset === 0 ? this.api<DailyRecommendation[]>(`/profiles/${id}/daily-recommendations`) : []
       ]);
-      if (this.user?.id === user.id) this.activities.set([...activities, { profileId: id, vacancies, applications, daily }]);
-    } else {
-      const activities = await account;
-      if (this.user?.id === user.id) this.activities.set(activities);
+      activities = [...activities, { profileId: id, vacancies, applications, daily }];
     }
+    if (this.user?.id !== user.id) return;
+    this.activityOffset.set(offset);
+    this.hasMoreActivity.set(activities.some(item => item.vacancies.length === 25 || item.applications.length === 25));
+    if (offset === 0) this.activities.set(activities);
+    else this.activities.update(previous => previous.map(item => {
+      const more = activities.find(activity => activity.profileId === item.profileId);
+      if (!more) return item;
+      return {
+        ...item,
+        vacancies: [...item.vacancies, ...more.vacancies.filter(job => !item.vacancies.some(old => old.id === job.id))],
+        applications: [...item.applications, ...more.applications.filter(app => !item.applications.some(old => old.id === app.id))]
+      };
+    }));
   }
 
   get availableSearchProfiles() {
@@ -454,6 +514,15 @@ class RadarApp {
     this.agentForm = { profile: id, name: settings.fullName, email: settings.email, file: undefined, consent: false };
     this.agent.set(settings);
     this.agentAttempts.set(attempts);
+    this.hasMoreAttempts.set(attempts.length === 50);
+  }
+
+  moreAttempts() {
+    void this.run(async () => {
+      const rows = await this.api<AgentAttempt[]>(`/profiles/${this.agentForm.profile}/agent/attempts?offset=${this.agentAttempts().length}`);
+      this.agentAttempts.update(previous => [...previous, ...rows]);
+      this.hasMoreAttempts.set(rows.length === 50);
+    });
   }
 
   chooseAgentFile(event: Event) {
@@ -701,9 +770,22 @@ class RadarApp {
     this.application = item;
     this.trackForm = { status: item.status, notes: item.notes };
     this.history.set([]);
+    this.hasMoreHistory.set(false);
     this.dialog = 'track';
     void this.run(async () => {
-      this.history.set(await this.api<HistoryEvent[]>(`/profiles/${item.profileId}/applications/${item.id}/history`));
+      const rows = await this.api<HistoryEvent[]>(`/profiles/${item.profileId}/applications/${item.id}/history`);
+      this.history.set(rows);
+      this.hasMoreHistory.set(rows.length === 50);
+    });
+  }
+
+  moreHistory() {
+    const item = this.application;
+    if (!item) return;
+    void this.run(async () => {
+      const rows = await this.api<HistoryEvent[]>(`/profiles/${item.profileId}/applications/${item.id}/history?offset=${this.history().length}`);
+      this.history.update(previous => [...previous, ...rows]);
+      this.hasMoreHistory.set(rows.length === 50);
     });
   }
 

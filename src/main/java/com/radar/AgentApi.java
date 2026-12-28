@@ -75,13 +75,15 @@ class AgentApi {
     }
 
     @GetMapping("/attempts")
-    List<Map<String, Object>> attempts(@PathVariable long id, Authentication auth) {
+    List<Map<String, Object>> attempts(@PathVariable long id, Authentication auth,
+            @RequestParam(defaultValue=PageWindow.DEFAULT) int limit, @RequestParam(defaultValue="0") int offset) {
         own(id, auth);
+        var page = new PageWindow(limit, offset);
         return db.queryForList("""
                 select t.id,t.channel,t.status,t.started_at,v.title,v.company
                 from agent_attempts t join vacancies v on v.id=t.vacancy_id
-                where t.profile_id=? order by t.id desc limit 100
-                """, id);
+                where t.profile_id=? order by t.id desc limit ? offset ?
+                """, id, page.limit(), page.offset());
     }
 
     private Accounts.Identity own(long id, Authentication auth) {

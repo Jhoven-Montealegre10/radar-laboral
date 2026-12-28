@@ -46,6 +46,7 @@ class Invitations {
     @Transactional
     void register(@Valid @RequestBody Registration input) {
         if (!enabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        requireAvailableUsername(input.username());
         byte[] expected = digest(code);
         if (!MessageDigest.isEqual(expected, digest(input.invitation()))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La invitación no es válida o ya fue utilizada.");
@@ -67,6 +68,12 @@ class Invitations {
             }
         } catch (DuplicateKeyException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "El nombre de usuario ya existe.");
+        }
+    }
+
+    static void requireAvailableUsername(String username) {
+        if ("demo".equals(Accounts.normalize(username))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ese nombre de usuario está reservado.");
         }
     }
 

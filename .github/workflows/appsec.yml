@@ -1,0 +1,37 @@
+name: Verificación AppSec
+on:
+  pull_request:
+  push:
+    branches: [main, appsec/hardening]
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Compilar y ejecutar pruebas
+        run: docker compose up --build -d --wait
+      - name: Verificar cabeceras y autenticación
+        run: |
+          set -eu
+          curl -fsS -D /tmp/radar-headers -o /tmp/radar-session http://127.0.0.1:3000/api/session
+          grep -qi '^content-security-policy:' /tmp/radar-headers
+          grep -qi '^x-frame-options: DENY' /tmp/radar-headers
+          grep -qi '^x-content-type-options: nosniff' /tmp/radar-headers
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/profiles)
+          test "$code" = 401
+      - name: Registrar el resultado
+        if: failure()
+        run: docker compose logs
+      - name: Detener los contenedores de prueba
+        if: always()
+        run: docker compose down -v
+  npm-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Consultar avisos de dependencias npm
+        run: docker run --rm -v "$PWD/frontend:/project:ro" -w /project node:24-alpine npm audit --audit-level=high

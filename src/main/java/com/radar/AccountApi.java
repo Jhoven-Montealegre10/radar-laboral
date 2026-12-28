@@ -37,16 +37,19 @@ class AccountApi {
     }
 
     @GetMapping("/api/admin/users")
-    List<Map<String,Object>> users() {
+    List<Map<String,Object>> users(@RequestParam(defaultValue=PageWindow.DEFAULT) int limit,
+                                  @RequestParam(defaultValue="0") int offset) {
+        var page = new PageWindow(limit, offset);
         return db.queryForList("""
                 select id,username,role,enabled,(select count(*) from profiles p where p.owner_id=a.id) as profiles
-                from accounts a order by username
-                """);
+                from accounts a order by username limit ? offset ?
+                """, page.limit(), page.offset());
     }
 
     @PostMapping("/api/admin/users")
     @ResponseStatus(HttpStatus.CREATED)
     Map<String,Long> create(@Valid @RequestBody NewAccount input) {
+        Invitations.requireAvailableUsername(input.username());
         try {
             return Map.of("id", db.queryForObject("""
                     insert into accounts(username,password_hash,role) values (?,?,?) returning id
@@ -97,11 +100,13 @@ class AccountApi {
     }
 
     @GetMapping("/api/catalog")
-    List<Map<String,Object>> catalog() {
+    List<Map<String,Object>> catalog(@RequestParam(defaultValue=PageWindow.DEFAULT) int limit,
+                                    @RequestParam(defaultValue="0") int offset) {
+        var page = new PageWindow(limit, offset);
         var rows = db.queryForList("""
                 select id,title,company,source,not hidden as active,active as upstream_active, search_facts::text as facts
-                from vacancies where owner_id is null order by id desc
-                """);
+                from vacancies where owner_id is null order by id desc limit ? offset ?
+                """, page.limit(), page.offset());
         rows.forEach(row -> row.computeIfPresent("facts", (key, value) -> filters.read((String) value)));
         return rows;
     }

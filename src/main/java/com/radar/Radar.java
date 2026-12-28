@@ -34,8 +34,23 @@ public class Radar {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, Accounts accounts) throws Exception {
-        http.csrf(csrf -> csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+    SecurityFilterChain security(HttpSecurity http, Accounts accounts,
+            @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookies) throws Exception {
+        var csrfCookies = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfCookies.setCookieCustomizer(cookie -> {
+            cookie.sameSite("Lax");
+            if (secureCookies) cookie.secure(true);
+        });
+        http.headers(headers -> headers
+                .frameOptions(frame -> frame.deny())
+                .contentSecurityPolicy(csp -> csp.policyDirectives(
+                        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+                        "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; " +
+                        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"))
+                .httpStrictTransportSecurity(hsts -> hsts.requestMatcher(request -> secureCookies || request.isSecure())));
+        http.addFilterAfter(new RequestProtection(),
+                org.springframework.security.web.header.HeaderWriterFilter.class);
+        http.csrf(csrf -> csrf.csrfTokenRepository(csrfCookies)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()));
         http.addFilterAfter((request, response, chain) -> {
             var path = ((jakarta.servlet.http.HttpServletRequest) request).getServletPath();
@@ -96,7 +111,7 @@ public class Radar {
                         select id from accounts where role='SUPER_ADMIN' and enabled order by id limit 1
                         """, Long.class);
                 if (administrators.isEmpty()) {
-                    if (!admin.matches("[a-zA-Z0-9][a-zA-Z0-9._-]{2,59}") || password.isBlank()) {
+                    if (!admin.matches("[a-zA-Z0-9][a-zA-Z0-9._-]{2,59}") || admin.equalsIgnoreCase("demo") || password.isBlank()) {
                         throw new IllegalStateException("Configura ADMIN_USERNAME y ADMIN_PASSWORD para crear el superadministrador.");
                     }
                     owner = db.queryForObject("""
