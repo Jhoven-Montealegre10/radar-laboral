@@ -16,7 +16,7 @@ jobs:
       - name: Verificar cabeceras y autenticación
         run: |
           set -eu
-          curl -fsS -D /tmp/radar-headers -o /tmp/radar-session http://127.0.0.1:3000/api/session
+          curl -fsS -c /tmp/radar-cookies -D /tmp/radar-headers -o /tmp/radar-session http://127.0.0.1:3000/api/session
           grep -qi '^content-security-policy:' /tmp/radar-headers
           grep -qi '^x-frame-options: DENY' /tmp/radar-headers
           grep -qi '^x-content-type-options: nosniff' /tmp/radar-headers
@@ -36,3 +36,45 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Consultar avisos de dependencias npm
         run: docker run --rm -v "$PWD/frontend:/project:ro" -w /project node:24-alpine npm audit --audit-level=low
+
+  maven-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Consultar OSV para dependencias Maven de ejecución
+        run: |
+          mvn -B -ntp dependency:list -DincludeScope=runtime -DoutputFile=/tmp/radar-maven.txt
+          python3 <<'PY'
+          import json
+          import re
+          import urllib.request
+
+          rows = open('/tmp/radar-maven.txt').read().splitlines()
+          deps = []
+          for line in rows:
+              match = re.match(r'^\s+([^:\s]+):([^:\s]+):[^:\s]+:(?:[^:\s]+:)?([^:\s]+):(?:compile|runtime)\b', line)
+              if match:
+                  group, artifact, version = match.groups()
+                  deps.append({'package': {'ecosystem': 'Maven', 'name': f'{group}:{artifact}'}, 'version': version})
+          if not deps:
+              raise SystemExit('Maven inventory is empty')
+          request = urllib.request.Request(
+              'https://api.osv.dev/v1/querybatch',
+              data=json.dumps({'queries': deps}).encode(),
+              headers={'Content-Type': 'application/json'},
+          )
+          with urllib.request.urlopen(request, timeout=45) as response:
+              result = json.load(response)['results']
+          print(f'Scanned {len(deps)} resolved Maven dependencies')
+          if len(result) != len(deps):
+              raise SystemExit('Unexpected OSV response size')
+          advisories = 0
+          for dep, entry in zip(deps, result):
+              for vuln in entry.get('vulns', []):
+                  advisories += 1
+                  print(dep['package']['name'], dep['version'], vuln['id'])
+          if advisories:
+              raise SystemExit(f'{advisories} OSV advisory matches')
+          print('No OSV advisory matches')
+          PY

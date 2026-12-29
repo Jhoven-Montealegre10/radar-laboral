@@ -41,4 +41,4 @@ Angular 22 y TypeScript 6 actualizan el árbol de compilación. Los iconos exist
 
 El modo privado rechaza la contraseña vacía y la contraseña de PostgreSQL reservada para la demo. Si una instalación privada ya utiliza esa contraseña, cambia primero la contraseña del rol existente en PostgreSQL y actualiza `DATABASE_PASSWORD`. Cambiar solo la variable de Compose no modifica contraseñas de roles en un volumen inicializado.
 
-La actualización dentro de Spring Boot 3.5 incorpora Spring Boot 3.5.16, PDFBox 3.0.8, Springdoc 2.8.17 y versiones corregidas de Tomcat, Jackson, Log4j, PostgreSQL JDBC y Commons Lang. OSV reportó diez coincidencias residuales en Spring Boot, Framework y Security para ese árbol de ejecución. Una coincidencia por versión requiere evaluar si la funcionalidad afectada está presente y accesible.
+Spring Boot 4.1.4, Springdoc 3.3.1 y PDFBox 3.0.8 sustituyen la actualización provisional de Spring Boot 3.5. La aplicación conserva Jackson 2 para sus integraciones existentes mediante el módulo de compatibilidad de Spring Boot. La consulta de OSV se ejecuta en CI sobre el árbol Maven resuelto de ejecución.
