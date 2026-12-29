@@ -54,6 +54,8 @@ jobs:
           docker compose exec -T db psql -v ON_ERROR_STOP=1 -U radar -d radar -c "UPDATE vacancies SET hidden=false WHERE id=$vacancy"
           docker compose stop redis
           curl -fsS -b /tmp/radar-cookies "$url" | jq -Sc . | diff /tmp/radar-ranking -
+      - name: Probar registro, CV con proveedor simulado y postulación de candidato
+        run: bash .github/scripts/smoke-pilot.sh
       - name: Registrar el resultado
         if: failure()
         run: docker compose logs

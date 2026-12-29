@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+temp=$(mktemp -d)
+export DEMO=false RADAR_PORT=3001 ADMIN_USERNAME=pilot-admin
+ADMIN_PASSWORD=$(openssl rand -hex 20)
+DATABASE_PASSWORD=$(openssl rand -hex 20)
+REGISTRATION_INVITE=$(openssl rand -hex 20)
+export ADMIN_PASSWORD DATABASE_PASSWORD REGISTRATION_INVITE
+export RESUME_MODEL=radar-test RESUME_MODEL_URL=http://host.docker.internal:11435
+export SPRING_MAIL_HOST= MAIL_FROM= GREENHOUSE_BOARDS= AGENT_CONFIG= LINKEDIN_CLIENT_ID= LINKEDIN_CLIENT_SECRET=
+
+compose=(docker compose --project-name radar-pilot)
+python3 .github/scripts/ollama-fixture.py &
+model_pid=$!
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then "${compose[@]}" logs app >&2; fi
+  "${compose[@]}" down -v
+  kill "$model_pid" 2>/dev/null || true
+  rm -rf "$temp"
+}
+trap cleanup EXIT
+"${compose[@]}" up --build -d --wait
+
+base=http://127.0.0.1:3001
+token() {
+  awk '$6 == "XSRF-TOKEN" {print $7}' "$1"
+}
+session() {
+  curl -fsS -b "$1" -c "$1" "$base/api/session"
+}
+login() {
+  local jar=$1 username=$2 password=$3
+  session "$jar" >/dev/null
+  curl -fsS -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $(token "$jar")" \
+    --data-urlencode "username=$username" --data-urlencode "password=$password" "$base/api/login"
+  session "$jar" | jq -e --arg name "$username" '.user.username == $name'
+}
+json_request() {
+  local method=$1 path=$2 body=$3
+  curl -fsS -b "$candidate" -H "X-XSRF-TOKEN: $(token "$candidate")" -H 'Content-Type: application/json' \
+    -X "$method" --data "$body" "$base$path"
+}
+
+candidate="$temp/candidate"
+password=$(openssl rand -hex 20)
+session "$candidate" | jq -e '.registration and (.demo | not)'
+payload=$(jq -nc --arg password "$password" --arg invitation "$REGISTRATION_INVITE" \
+  '{username:"candidato-ci",password:$password,invitation:$invitation,profile:{name:"Desarrollo Java",roles:"Java",email:"candidato@example.invalid",uiLocale:"ES"}}')
+status=$(curl -fsS -o /dev/null -w '%{http_code}' -b "$candidate" -H "X-XSRF-TOKEN: $(token "$candidate")" \
+  -H 'Content-Type: application/json' --data "$payload" "$base/api/register")
+test "$status" = 201
+login "$candidate" candidato-ci "$password"
+profile=$(curl -fsS -b "$candidate" "$base/api/profiles" | jq -er '.[0].id')
+
+printf '%s\n' 'Desarrollador Java con experiencia en Spring Boot y PostgreSQL.' > "$temp/cv.txt"
+curl -fsS -b "$candidate" -H "X-XSRF-TOKEN: $(token "$candidate")" -F "file=@$temp/cv.txt;type=text/plain" \
+  "$base/api/profiles/$profile/resume" >/dev/null
+state=''
+for attempt in $(seq 1 20); do
+  draft=$(curl -fsS -b "$candidate" "$base/api/profiles/$profile/resume/draft")
+  state=$(jq -r '.state' <<< "$draft")
+  case "$state" in READY|FAILED) break ;; esac
+  sleep 1
+done
+test "$state" = READY
+jq -e '.text | contains("Desarrollador Java de prueba")' <<< "$draft"
+curl -fsS -b "$candidate" -o "$temp/draft.docx" "$base/api/profiles/$profile/resume/draft/docx"
+unzip -tq "$temp/draft.docx"
+
+vacancy=$(json_request POST /api/vacancies '{"title":"Desarrollador Java","company":"Empresa simulada","location":"Remoto","description":"Spring Boot y PostgreSQL","url":"https://example.invalid/pruebas/java"}' | jq -er '.id')
+curl -fsS -b "$candidate" "$base/api/profiles/$profile/matches" | jq -e --argjson id "$vacancy" 'any(.[]; .id == $id)'
+
+payload=$(jq -nc --argjson id "$vacancy" '{vacancyId:$id,status:"SENT"}')
+endpoint="/api/profiles/$profile/applications"
+application=$(json_request POST "$endpoint" "$payload" | jq -er '.id')
+test "$(json_request POST "$endpoint" "$payload" | jq -er '.id')" = "$application"
+json_request PATCH "$endpoint/$application" '{"status":"INTERVIEW","notes":"Simulación local"}'
+curl -fsS -b "$candidate" "$base$endpoint" | jq -e --argjson id "$application" \
+  'length == 1 and .[0].id == $id and .[0].status == "INTERVIEW"'
+curl -fsS -b "$candidate" "$base$endpoint/$application/history" | jq -e \
+  'map(.status) | sort == ["INTERVIEW","SENT"]'
+
+admin="$temp/admin"
+login "$admin" "$ADMIN_USERNAME" "$ADMIN_PASSWORD"
+curl -fsS -b "$admin" "$base/v3/api-docs" | jq -e '.paths | has("/api/profiles")'
+test "$(curl -s -o /dev/null -w '%{http_code}' -b "$candidate" "$base/v3/api-docs")" = 403
