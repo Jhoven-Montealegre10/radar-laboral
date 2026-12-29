@@ -106,7 +106,7 @@ class ResumeCoach {
                     .body(Map.of("model", model, "stream", false, "format", "json",
                             "messages", List.of(Map.of("role","system","content",PROMPT),
                                                 Map.of("role","user","content",job.source()))))
-                    .retrieve().body(JsonNode.class);
+                    .retrieve().body(tools.jackson.databind.JsonNode.class);
             String content = response == null ? "" : response.path("message").path("content").asText();
             if (content.isBlank() || content.length() > 24000) throw new IllegalArgumentException("Respuesta inválida.");
             String draft = render(mapper.readTree(content), job.source());
