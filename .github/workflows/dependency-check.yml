@@ -1,0 +1,40 @@
+name: Validate security dependency updates
+on:
+  push:
+    branches: [appsec/dependency-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          cp package-lock.json /tmp/radar-original-lock.json
+          for spec in 'domutils@4.0.3' 'tar@8.0.2' 'css-what@8.0.1' 'glob@14.0.6' 'minimatch@11.0.8' 'semver@7.8.6'; do
+            name=${spec%@*}
+            version=${spec##*@}
+            npm view "$spec" version
+            npm pkg set "overrides.$name=$version"
+          done
+          npm install --package-lock-only --ignore-scripts --no-audit
+          npm ci --no-audit
+          npm test
+          npm run build
+          node <<'NODE'
+          const current = require('./package-lock.json');
+          const old = require('/tmp/radar-original-lock.json');
+          const packages = {};
+          for (const name of new Set([...Object.keys(old.packages), ...Object.keys(current.packages)])) {
+            if (JSON.stringify(old.packages[name]) !== JSON.stringify(current.packages[name])) packages[name] = current.packages[name] ?? null;
+          }
+          const payload = Buffer.from(JSON.stringify({manifest: require('./package.json'), packages})).toString('base64');
+          for (const chunk of payload.match(/.{1,3000}/g)) console.log('RADAR_PATCH ' + chunk);
+          NODE
+          npm audit --audit-level=high
