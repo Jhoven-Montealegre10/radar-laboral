@@ -13,6 +13,30 @@ jobs:
         with:
           persist-credentials: false
       - run: |
+          python3 <<'PY'
+          import re
+          import urllib.request
+          import xml.etree.ElementTree as ET
+
+          def latest(group, artifact, family):
+              path = group.replace('.', '/') + '/' + artifact + '/maven-metadata.xml'
+              with urllib.request.urlopen('https://repo.maven.apache.org/maven2/' + path, timeout=25) as response:
+                  versions = ET.fromstring(response.read()).findall('./versioning/versions/version')
+              available = [v.text for v in versions if re.fullmatch(family, v.text or '')]
+              return max(available, key=lambda v: tuple(map(int, v.split('.'))))
+
+          pom = open('pom.xml').read()
+          for group, artifact, family, old in [
+              ('org.springframework.boot', 'spring-boot-starter-parent', r'3\.5\.\d+', '3.5.8'),
+              ('org.springdoc', 'springdoc-openapi-starter-webmvc-ui', r'2\.8\.\d+', '2.8.14'),
+              ('org.apache.pdfbox', 'pdfbox', r'3\.0\.\d+', '3.0.6'),
+          ]:
+              version = latest(group, artifact, family)
+              print('RADAR_VERSION', artifact, version)
+              pom = pom.replace(f'<artifactId>{artifact}</artifactId><version>{old}</version>',
+                                f'<artifactId>{artifact}</artifactId><version>{version}</version>')
+          open('pom.xml', 'w').write(pom)
+          PY
           mvn -B -ntp dependency:list -DincludeScope=runtime -DoutputFile=/tmp/radar-maven.txt
           python3 <<'PY'
           import json
