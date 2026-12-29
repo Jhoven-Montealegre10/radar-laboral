@@ -22,6 +22,7 @@ jobs:
           grep -qi '^x-content-type-options: nosniff' /tmp/radar-headers
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/profiles)
           test "$code" = 401
+          curl -fsS http://127.0.0.1:3000/media/icons/radar.svg | grep -q '<svg'
       - name: Registrar el resultado
         if: failure()
         run: docker compose logs
@@ -34,4 +35,4 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Consultar avisos de dependencias npm
-        run: docker run --rm -v "$PWD/frontend:/project:ro" -w /project node:24-alpine npm audit --audit-level=high
+        run: docker run --rm -v "$PWD/frontend:/project:ro" -w /project node:24-alpine npm audit --audit-level=low

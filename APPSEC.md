@@ -34,3 +34,9 @@ Los endpoints revisados consultan el propietario y el rol en el servidor. El sup
 ## Dependencias npm
 
 El análisis inicial registró 20 alertas, dos críticas. La actualización compatible de Vite a 7.3.8 y el ajuste del lockfile dejaron 18 alertas (13 medias, cinco altas y ninguna crítica en ese análisis). El control de CI mantiene el umbral alto. Queda revisar las alertas altas y validar por separado la actualización mayor que propone npm para las herramientas de Angular.
+
+## Verificación de la remediación
+
+Angular 22 y TypeScript 6 actualizan el árbol de compilación. Los iconos existentes se sirven desde recursos estáticos locales de Lucide. El análisis npm debe pasar con todas las dependencias del lockfile, incluidas las de compilación.
+
+El modo privado rechaza la contraseña vacía y la contraseña de PostgreSQL reservada para la demo. Si una instalación privada ya utiliza esa contraseña, cambia primero la contraseña del rol existente en PostgreSQL y actualiza `DATABASE_PASSWORD`. Cambiar solo la variable de Compose no modifica contraseñas de roles en un volumen inicializado.
