@@ -18,7 +18,9 @@ class Handler(socketserver.StreamRequestHandler):
                 data = bytearray()
                 while line := self.rfile.readline(8192):
                     if line == b".\r\n":
-                        destination.write_bytes(data)
+                        with destination.open("ab") as captured:
+                            captured.write(data)
+                            captured.write(b"\n")
                         self.wfile.write(b"250 Accepted\r\n")
                         break
                     data.extend(line)

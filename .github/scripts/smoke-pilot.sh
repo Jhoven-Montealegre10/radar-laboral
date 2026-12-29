@@ -105,3 +105,16 @@ done
 curl -fsS -b "$admin" "$url" | jq -e 'any(.incidents[]; .code == "TEST" and .delivery == "SENT")'
 grep -qi '^To: operator@example.invalid' "$temp/alert.eml"
 grep -q 'Alerta de prueba' "$temp/alert.eml"
+
+# Exercise a real detection rule using rejected requests against the isolated test app.
+for attempt in $(seq 1 12); do
+  test "$(curl -s -o /dev/null -w '%{http_code}' -b "$candidate" "$url")" = 403
+done
+detected='any(.incidents[]; .code == "ACCESS_DENIED" and .occurrences >= 10 and .delivery == "SENT")'
+for attempt in $(seq 1 50); do
+  if curl -fsS -b "$admin" "$url?limit=50" | jq -e "$detected" >/dev/null; then break; fi
+  sleep 2
+done
+curl -fsS -b "$admin" "$url?limit=50" | jq -e "$detected"
+grep -q 'Accesos rechazados' "$temp/alert.eml"
+test "$(grep -ic '^To: operator@example.invalid' "$temp/alert.eml")" -eq 2
