@@ -1,7 +1,7 @@
 name: Inspect resolved Maven runtime dependencies
 on:
   push:
-    branches: [appsec/maven-review]
+    branches: [appsec/boot4-check]
 permissions:
   contents: read
 jobs:
@@ -27,29 +27,16 @@ jobs:
 
           pom = open('pom.xml').read()
           for group, artifact, family, old in [
-              ('org.springframework.boot', 'spring-boot-starter-parent', r'3\.5\.\d+', '3.5.8'),
-              ('org.springdoc', 'springdoc-openapi-starter-webmvc-ui', r'2\.8\.\d+', '2.8.14'),
+              ('org.springframework.boot', 'spring-boot-starter-parent', r'4\.1\.\d+', '3.5.8'),
+              ('org.springdoc', 'springdoc-openapi-starter-webmvc-ui', r'3\.\d+\.\d+', '2.8.14'),
               ('org.apache.pdfbox', 'pdfbox', r'3\.0\.\d+', '3.0.6'),
           ]:
               version = latest(group, artifact, family)
               print('RADAR_VERSION', artifact, version)
               pom = pom.replace(f'<artifactId>{artifact}</artifactId><version>{old}</version>',
                                 f'<artifactId>{artifact}</artifactId><version>{version}</version>')
-          options = []
-          for prop, group, artifact, family, current in [
-              ('spring-framework.version', 'org.springframework', 'spring-framework-bom', r'6\.2\.\d+', '6.2.19'),
-              ('spring-security.version', 'org.springframework.security', 'spring-security-bom', r'6\.5\.\d+', '6.5.11'),
-              ('tomcat.version', 'org.apache.tomcat.embed', 'tomcat-embed-core', r'10\.1\.\d+', '10.1.55'),
-              ('jackson-bom.version', 'com.fasterxml.jackson', 'jackson-bom', r'2\.\d+\.\d+', '2.21.4'),
-              ('log4j2.version', 'org.apache.logging.log4j', 'log4j-bom', r'2\.\d+\.\d+', '2.24.3'),
-              ('postgresql.version', 'org.postgresql', 'postgresql', r'42\.7\.\d+', '42.7.11'),
-              ('commons-lang3.version', 'org.apache.commons', 'commons-lang3', r'3\.\d+\.\d+', '3.17.0'),
-          ]:
-              version = latest(group, artifact, family)
-              if tuple(map(int, version.split('.'))) > tuple(map(int, current.split('.'))):
-                  options.append(f'<{prop}>{version}</{prop}>')
-                  print('RADAR_PROPERTY', prop, version)
-          pom = pom.replace('</properties>', ''.join(options) + '</properties>')
+          pom = pom.replace('spring-boot-starter-web</artifactId>', 'spring-boot-starter-webmvc</artifactId>')
+          pom = pom.replace('  <dependencies>', '  <dependencies>\n    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-jackson2</artifactId></dependency>')
           open('pom.xml', 'w').write(pom)
           PY
           mvn -B -ntp dependency:list -DincludeScope=runtime -DoutputFile=/tmp/radar-maven.txt
@@ -81,3 +68,4 @@ jobs:
               for vuln in entry.get('vulns', []):
                   print('RADAR_ADVISORY', dep['package']['name'], dep['version'], vuln['id'])
           PY
+      - run: docker compose up --build -d --wait
