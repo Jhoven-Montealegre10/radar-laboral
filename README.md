@@ -34,5 +34,5 @@ Radar Laboral ayuda a organizar la búsqueda de empleo desde una sola cuenta. Pu
 - Angular 22 y TypeScript 6.
 - PostgreSQL 16.
 - OpenAPI y Swagger UI para documentar la API.
-- JUnit 5 para las pruebas del backend.
+- JUnit para las pruebas del backend.
 - Docker y Docker Compose para la instalación local.
