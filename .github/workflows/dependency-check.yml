@@ -1,7 +1,7 @@
 name: Validate security dependency updates
 on:
   push:
-    branches: [appsec/dependency-check]
+    branches: [appsec/angular22-check]
 permissions:
   contents: read
 jobs:
@@ -23,13 +23,14 @@ jobs:
           done
           npm pkg delete overrides.vite
           for name in common compiler core forms platform-browser; do
-            npm pkg set "dependencies.@angular/$name=^21.0.0"
+            npm pkg set "dependencies.@angular/$name=~22.3.2"
           done
           for name in build cli compiler-cli; do
-            npm pkg set "devDependencies.@angular/$name=^21.0.0"
+            npm pkg set "devDependencies.@angular/$name=~22.3.2"
           done
-          npm pkg set "devDependencies.typescript=~5.9.0"
-          npm view @lucide/angular version peerDependencies --json || true
+          npm pkg set "devDependencies.typescript=~6.0.0"
+          npm pkg delete dependencies.lucide-angular
+          npm pkg set dependencies.lucide-static=0.563.0
           for spec in 'domutils@4.0.3' 'tar@8.0.2' 'css-what@8.0.1' 'glob@14.0.6' 'minimatch@11.0.8' 'semver@7.8.6'; do
             name=${spec%@*}
             version=${spec##*@}
@@ -37,6 +38,7 @@ jobs:
           done
           npm install --package-lock-only --ignore-scripts --no-audit
           npm ci --no-audit
+          test -f node_modules/lucide-static/icons/linkedin.svg
           npm test
           npm run build
           node <<'NODE'

@@ -1,4 +1,4 @@
-import { Component, computed, effect, importProvidersFrom, provideZonelessChangeDetection, signal } from '@angular/core';
+import { Component, computed, effect, signal } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
 import { DatePipe, NgTemplateOutlet, registerLocaleData } from '@angular/common';
@@ -8,12 +8,7 @@ import fr from '@angular/common/locales/fr';
 import it from '@angular/common/locales/it';
 import { PLATFORM_LANGUAGES, PlatformLocale, platformLanguage, translate } from './i18n';
 import { SearchFiltersComponent, SearchPreferences, describePreferences, emptyPreferences } from './search-filters';
-import {
-  LucideAngularModule, Radar, LayoutDashboard, BriefcaseBusiness, UsersRound, Settings,
-  ChevronDown, ArrowUpRight, Search, Plus, Target, Send, CalendarDays, Bookmark,
-  MapPin, Sparkles, FileText, Upload, X, ExternalLink, RefreshCw, Linkedin, Mail,
-  CodeXml, Network, Check, Menu, ChevronRight, ListChecks
-} from 'lucide-angular';
+import { RadarIcon } from './radar-icon';
 
 type Status = 'SAVED' | 'SENT' | 'REPLIED' | 'INTERVIEW' | 'OFFER' | 'SELECTED' | 'REJECTED' | 'CLOSED';
 type View = 'home' | 'jobs' | 'tracking' | 'profiles' | 'settings' | 'accounts' | 'catalog';
@@ -42,7 +37,7 @@ interface Options { demo: boolean; linkedin: boolean; discovery: boolean; mail: 
 
 @Component({
   selector: 'radar-app',
-  imports: [FormsModule, DatePipe, NgTemplateOutlet, LucideAngularModule, SearchFiltersComponent],
+  imports: [FormsModule, DatePipe, NgTemplateOutlet, RadarIcon, SearchFiltersComponent],
   templateUrl: './app.html'
 })
 class RadarApp {
@@ -801,10 +796,4 @@ class RadarApp {
 }
 
 for (const localeData of [esCo, pt, fr, it]) registerLocaleData(localeData);
-bootstrapApplication(RadarApp, {
-  providers: [provideZonelessChangeDetection(), importProvidersFrom(LucideAngularModule.pick({
-    Radar, LayoutDashboard, BriefcaseBusiness, UsersRound, Settings, ChevronDown, ArrowUpRight,
-    Search, Plus, Target, Send, CalendarDays, Bookmark, MapPin, Sparkles, FileText, Upload, X,
-    ExternalLink, RefreshCw, Linkedin, Mail, CodeXml, Network, Check, Menu, ChevronRight, ListChecks
-  }))]
-});
+bootstrapApplication(RadarApp);
