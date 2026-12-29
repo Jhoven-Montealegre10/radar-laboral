@@ -4,6 +4,7 @@ services:
     ports:
       - "127.0.0.1:${RADAR_PORT:-3000}:3000"
     environment:
+      MATCH_CACHE_NAMESPACE: ${MATCH_CACHE_NAMESPACE:-radar}
       MATCH_CACHE_ENABLED: ${MATCH_CACHE_ENABLED:-true}
       SPRING_DATA_REDIS_URL: ${SPRING_DATA_REDIS_URL:-redis://redis:6379/0}
       PORT: "3000"

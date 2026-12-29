@@ -19,6 +19,8 @@ Radar Laboral ayuda a organizar la búsqueda de empleo desde una sola cuenta. Pu
    ```
 
 4. Abre [http://localhost:3000](http://localhost:3000). El primer arranque puede tardar unos minutos.
+   Docker Compose inicia Redis para acelerar consultas repetidas de vacantes. Si quieres ejecutar la aplicación sin usar el caché, configura `MATCH_CACHE_ENABLED=false` en tu archivo `.env` local.
+
 5. Para detener la aplicación y conservar los datos locales, ejecuta `docker compose down`.
 
 ## Cómo usarla
@@ -32,7 +34,7 @@ Radar Laboral ayuda a organizar la búsqueda de empleo desde una sola cuenta. Pu
 
 - Java 21, Spring Boot 4.1 y Maven, en arquitectura monolítica.
 - Angular 22 y TypeScript 6.
-- PostgreSQL 16.
+- PostgreSQL 16 y Redis 8 para el caché de rankings.
 - OpenAPI y Swagger UI para documentar la API.
 - JUnit para las pruebas del backend.
 - Docker y Docker Compose para la instalación local.

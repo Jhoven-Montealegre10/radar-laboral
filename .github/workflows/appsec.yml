@@ -48,6 +48,10 @@ jobs:
           curl -fsS -b /tmp/radar-cookies "$url?limit=1&offset=1" | jq -Sc . > /tmp/radar-page
           jq -Sc '.[1:2]' /tmp/radar-ranking | diff - /tmp/radar-page
           test "$(docker compose exec -T redis redis-cli TTL "$key" | tr -d '\r')" -le 120
+          vacancy=$(jq -er '.[0].id | select(type == "number")' /tmp/radar-ranking)
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U radar -d radar -c "UPDATE vacancies SET hidden=true WHERE id=$vacancy"
+          curl -fsS -b /tmp/radar-cookies "$url" | jq -e --argjson id "$vacancy" 'all(.[]; .id != $id)'
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U radar -d radar -c "UPDATE vacancies SET hidden=false WHERE id=$vacancy"
           docker compose stop redis
           curl -fsS -b /tmp/radar-cookies "$url" | jq -Sc . | diff /tmp/radar-ranking -
       - name: Registrar el resultado
