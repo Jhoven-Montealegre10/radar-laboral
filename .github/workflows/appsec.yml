@@ -23,6 +23,16 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/profiles)
           test "$code" = 401
           curl -fsS http://127.0.0.1:3000/media/icons/radar.svg | grep -q '<svg'
+          csrf=$(awk '$6 == "XSRF-TOKEN" {print $7}' /tmp/radar-cookies)
+          test -n "$csrf"
+          code=$(curl -fsS -o /dev/null -w '%{http_code}' -b /tmp/radar-cookies -c /tmp/radar-cookies \
+            -H "X-XSRF-TOKEN: $csrf" --data-urlencode 'username=demo' \
+            --data-urlencode 'password=RadarDemo-2026' http://127.0.0.1:3000/api/login)
+          test "$code" = 204
+          curl -fsS -b /tmp/radar-cookies http://127.0.0.1:3000/api/session | jq -e '.user.username == "demo"'
+          curl -fsS -b /tmp/radar-cookies http://127.0.0.1:3000/api/profiles | jq -e 'type == "array" and length >= 2'
+          code=$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/radar-cookies http://127.0.0.1:3000/v3/api-docs)
+          test "$code" = 403
       - name: Registrar el resultado
         if: failure()
         run: docker compose logs
