@@ -17,11 +17,23 @@ jobs:
           persist-credentials: false
       - run: |
           cp package-lock.json /tmp/radar-original-lock.json
+          for name in @angular/build @angular/cli @angular/core @angular/compiler-cli lucide-angular typescript domutils tar css-what glob minimatch semver; do
+            echo "$name"
+            npm view "$name" version peerDependencies --json
+          done
+          npm pkg delete overrides.vite
+          for name in common compiler core forms platform-browser; do
+            npm pkg set "dependencies.@angular/$name=~22.3.2"
+          done
+          for name in build cli compiler-cli; do
+            npm pkg set "devDependencies.@angular/$name=~22.3.2"
+          done
+          npm pkg set "devDependencies.typescript=~6.0.0"
+          npm pkg set "dependencies.lucide-angular=$(npm view lucide-angular version)"
           for spec in 'domutils@4.0.3' 'tar@8.0.2' 'css-what@8.0.1' 'glob@14.0.6' 'minimatch@11.0.8' 'semver@7.8.6'; do
             name=${spec%@*}
             version=${spec##*@}
-            npm view "$spec" version
-            npm pkg set "overrides.$name=$version"
+            if npm view "$spec" version; then npm pkg set "overrides.$name=$version"; fi
           done
           npm install --package-lock-only --ignore-scripts --no-audit
           npm ci --no-audit
