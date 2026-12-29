@@ -1,0 +1,44 @@
+name: Inspect resolved Maven runtime dependencies
+on:
+  push:
+    branches: [appsec/maven-review]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          mvn -B -ntp dependency:list -DincludeScope=runtime -DoutputFile=/tmp/radar-maven.txt
+          python3 <<'PY'
+          import json
+          import re
+          import urllib.request
+
+          rows = open('/tmp/radar-maven.txt').read().splitlines()
+          deps = []
+          for line in rows:
+              match = re.match(r'^\s+([^:\s]+):([^:\s]+):[^:\s]+:(?:[^:\s]+:)?([^:\s]+):(?:compile|runtime)\b', line)
+              if match:
+                  group, artifact, version = match.groups()
+                  deps.append({'package': {'ecosystem': 'Maven', 'name': f'{group}:{artifact}'}, 'version': version})
+          if not deps:
+              raise SystemExit('Maven inventory is empty')
+          request = urllib.request.Request(
+              'https://api.osv.dev/v1/querybatch',
+              data=json.dumps({'queries': deps}).encode(),
+              headers={'Content-Type': 'application/json'},
+          )
+          with urllib.request.urlopen(request, timeout=45) as response:
+              result = json.load(response)['results']
+          print(f'Scanned {len(deps)} resolved Maven dependencies')
+          if len(result) != len(deps):
+              raise SystemExit('Unexpected OSV response size')
+          for dep, entry in zip(deps, result):
+              for vuln in entry.get('vulns', []):
+                  print('RADAR_ADVISORY', dep['package']['name'], dep['version'], vuln['id'])
+          PY
