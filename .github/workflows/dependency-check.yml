@@ -31,7 +31,7 @@ jobs:
           npm pkg set "devDependencies.typescript=~6.0.0"
           npm pkg delete dependencies.lucide-angular
           npm pkg set dependencies.lucide-static=0.563.0
-          for spec in 'domutils@4.0.3' 'tar@8.0.2' 'css-what@8.0.1' 'glob@14.0.6' 'minimatch@11.0.8' 'semver@7.8.6'; do
+          for spec in 'domutils@4.1.2' 'tar@8.2.3' 'css-what@8.1.0' 'glob@14.0.6' 'minimatch@11.0.30' 'semver@7.8.6'; do
             name=${spec%@*}
             version=${spec##*@}
             if npm view "$spec" version; then npm pkg set "overrides.$name=$version"; fi
@@ -41,6 +41,7 @@ jobs:
           test -f node_modules/lucide-static/icons/linkedin.svg
           npm test
           npm run build
+          test -f dist/browser/media/icons/linkedin.svg
           node <<'NODE'
           const current = require('./package-lock.json');
           const old = require('/tmp/radar-original-lock.json');
