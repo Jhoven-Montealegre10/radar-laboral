@@ -30,3 +30,7 @@ Los endpoints revisados consultan el propietario y el rol en el servidor. El sup
 - [ ] Mantener PostgreSQL en red privada, separar bases de demo y piloto, usar secretos gestionados y verificar la restauración de respaldo.
 - [ ] Verificar la titularidad del correo antes de habilitar envíos para un registro abierto. Restringir destinos de agentes y salida de red a servicios aprobados. Revisar secretos en todo el historial y rotar cualquiera que se confirme expuesto.
 - [ ] Ejecutar `npm --prefix frontend audit --audit-level=high` y un análisis de composición de software sobre el árbol Maven resuelto y la imagen final. Revisar los avisos antes de aprobar. La inspección de versiones por sí sola no permite certificar ausencia de CVE.
+
+## Dependencias npm
+
+El análisis inicial registró 20 alertas, dos críticas. La actualización compatible de Vite a 7.3.8 y el ajuste del lockfile dejaron 18 alertas (13 medias, cinco altas y ninguna crítica en ese análisis). El control de CI mantiene el umbral alto. Queda revisar las alertas altas y validar por separado la actualización mayor que propone npm para las herramientas de Angular.
