@@ -35,6 +35,21 @@ jobs:
               print('RADAR_VERSION', artifact, version)
               pom = pom.replace(f'<artifactId>{artifact}</artifactId><version>{old}</version>',
                                 f'<artifactId>{artifact}</artifactId><version>{version}</version>')
+          options = []
+          for prop, group, artifact, family, current in [
+              ('spring-framework.version', 'org.springframework', 'spring-framework-bom', r'6\.2\.\d+', '6.2.19'),
+              ('spring-security.version', 'org.springframework.security', 'spring-security-bom', r'6\.5\.\d+', '6.5.11'),
+              ('tomcat.version', 'org.apache.tomcat.embed', 'tomcat-embed-core', r'10\.1\.\d+', '10.1.55'),
+              ('jackson-bom.version', 'com.fasterxml.jackson', 'jackson-bom', r'2\.\d+\.\d+', '2.21.4'),
+              ('log4j2.version', 'org.apache.logging.log4j', 'log4j-bom', r'2\.\d+\.\d+', '2.24.3'),
+              ('postgresql.version', 'org.postgresql', 'postgresql', r'42\.7\.\d+', '42.7.11'),
+              ('commons-lang3.version', 'org.apache.commons', 'commons-lang3', r'3\.\d+\.\d+', '3.17.0'),
+          ]:
+              version = latest(group, artifact, family)
+              if tuple(map(int, version.split('.'))) > tuple(map(int, current.split('.'))):
+                  options.append(f'<{prop}>{version}</{prop}>')
+                  print('RADAR_PROPERTY', prop, version)
+          pom = pom.replace('</properties>', ''.join(options) + '</properties>')
           open('pom.xml', 'w').write(pom)
           PY
           mvn -B -ntp dependency:list -DincludeScope=runtime -DoutputFile=/tmp/radar-maven.txt
