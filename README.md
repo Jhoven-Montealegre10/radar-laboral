@@ -51,6 +51,12 @@ La demo permite probar perfiles, vacantes y seguimiento con datos ficticios. Par
 
 5. Para importar vacantes reales, configura fuentes autorizadas, por ejemplo tableros públicos compatibles en `GREENHOUSE_BOARDS`. Los envíos reales requieren configurar el canal correspondiente y autorizar su uso por perfil. Revisa el borrador, las vacantes y las postulaciones de prueba antes de activar envíos.
 
+## Alertas de observabilidad
+
+En una instalación privada, configura `OBSERVABILITY_ALERT_TO` con el correo del responsable y completa `MAIL_FROM` y las variables SMTP del proveedor en tu archivo privado de entorno. Entra como superadministrador, abre **Observabilidad** y pulsa **Enviar alerta de prueba**. El panel muestra si el correo está pendiente, se envió o agotó los reintentos. Las alertas se agrupan por categoría en bloques de 30 minutos y el historial se conserva 30 días.
+
+Configura también un monitor externo de disponibilidad por HTTPS con su propio canal de correo. Puede comprobar `/api/session` para detectar que el sitio dejó de responder mientras Radar Laboral está detenido o el servidor está inaccesible.
+
 ## Stack tecnológico
 
 - Java 21, Spring Boot 4.1 y Maven, en arquitectura monolítica.

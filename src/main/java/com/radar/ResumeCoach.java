@@ -44,14 +44,16 @@ class ResumeCoach {
 
     private final JdbcTemplate db;
     private final ObjectMapper mapper;
+    private final OperationsMonitor monitor;
     private final String model;
     private final URI endpoint;
     private final RestClient http;
 
-    ResumeCoach(JdbcTemplate db, ObjectMapper mapper, @Value("${app.resume-model}") String model,
+    ResumeCoach(JdbcTemplate db, ObjectMapper mapper, OperationsMonitor monitor, @Value("${app.resume-model}") String model,
                 @Value("${app.resume-model-url}") URI modelUrl, @Value("${app.demo}") boolean demo) {
         this.db = db;
         this.mapper = mapper;
+        this.monitor = monitor;
         this.model = demo ? "" : model;
         this.endpoint = modelUrl.resolve("/api/chat");
         var requestFactory = new SimpleClientHttpRequestFactory() {
@@ -115,6 +117,7 @@ class ResumeCoach {
                     where profile_id=? and revision=? and state='RUNNING'
                     """, draft, job.profile(), job.revision());
         } catch (Exception exception) {
+            monitor.record(OperationsMonitor.Signal.AI_FAILED);
             LOG.warn("Falló la generación ATS ({})", exception.getClass().getSimpleName());
             db.update("""
                     update resume_drafts set state='FAILED',source='',updated_at=now()

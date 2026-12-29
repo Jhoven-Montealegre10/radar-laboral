@@ -34,7 +34,7 @@ public class Radar {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, Accounts accounts,
+    SecurityFilterChain security(HttpSecurity http, Accounts accounts, OperationsMonitor monitor,
             @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookies) throws Exception {
         var csrfCookies = CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrfCookies.setCookieCustomizer(cookie -> {
@@ -48,6 +48,22 @@ public class Radar {
                         "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; " +
                         "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"))
                 .httpStrictTransportSecurity(hsts -> hsts.requestMatcher(request -> secureCookies || request.isSecure())));
+        http.addFilterBefore((request, response, chain) -> {
+            var incoming = (jakarta.servlet.http.HttpServletRequest) request;
+            var outgoing = (jakarta.servlet.http.HttpServletResponse) response;
+            String path = incoming.getServletPath();
+            if (!path.startsWith("/api/")) {
+                chain.doFilter(request, response);
+                return;
+            }
+            try {
+                chain.doFilter(request, response);
+            } catch (jakarta.servlet.ServletException | java.io.IOException | RuntimeException failure) {
+                monitor.observe(path, incoming.getMethod(), 500);
+                throw failure;
+            }
+            monitor.observe(path, incoming.getMethod(), outgoing.getStatus());
+        }, org.springframework.security.web.header.HeaderWriterFilter.class);
         http.addFilterAfter(new RequestProtection(),
                 org.springframework.security.web.header.HeaderWriterFilter.class);
         http.csrf(csrf -> csrf.csrfTokenRepository(csrfCookies)

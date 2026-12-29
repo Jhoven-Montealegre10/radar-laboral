@@ -11,6 +11,21 @@ type Translation = readonly [string, string, string, string];
 type Parameters = Readonly<Record<string, string | number>>;
 
 const TRANSLATIONS: Readonly<Record<string, Translation>> = {
+  "Observabilidad": ["Observability","Observabilidade","Observabilité","Osservabilità"],
+  "Enviar alerta de prueba": ["Send test alert","Enviar alerta de teste","Envoyer une alerte de test","Invia avviso di prova"],
+  "Alerta de prueba registrada.": ["Test alert recorded.","Alerta de teste registrada.","Alerte de test enregistrée.","Avviso di prova registrato."],
+  "Alertas por correo configuradas": ["Email alerts configured","Alertas por e-mail configurados","Alertes par e-mail configurées","Avvisi e-mail configurati"],
+  "Alertas por correo sin configurar": ["Email alerts not configured","Alertas por e-mail não configurados","Alertes par e-mail non configurées","Avvisi e-mail non configurati"],
+  "Sin incidentes registrados.": ["No incidents recorded.","Nenhum incidente registrado.","Aucun incident enregistré.","Nessun incidente registrato."],
+  "Eventos": ["Events","Eventos","Événements","Eventi"],
+  "Informativa": ["Informational","Informativa","Information","Informativa"],
+  "Media": ["Medium","Média","Moyenne","Media"],
+  "Alta": ["High","Alta","Élevée","Alta"],
+  "Correo enviado": ["Email sent","E-mail enviado","E-mail envoyé","E-mail inviato"],
+  "Correo pendiente": ["Email pending","E-mail pendente","E-mail en attente","E-mail in attesa"],
+  "Correo deshabilitado": ["Email disabled","E-mail desativado","E-mail désactivé","E-mail disattivato"],
+  "Registrada": ["Recorded","Registrada","Enregistrée","Registrata"],
+  "Falló el correo": ["Email delivery failed","Falha no envio","Échec de l’envoi","Invio non riuscito"],
   "Cargar más": ["Load more","Carregar mais","Afficher plus","Carica altro"],
   "Ese nombre de usuario está reservado.": ["This username is reserved.","Este nome de usuário está reservado.","Cet identifiant est réservé.","Questo nome utente è riservato."],
   "Paginación inválida.": ["Invalid pagination.","Paginação inválida.","Pagination invalide.","Paginazione non valida."],

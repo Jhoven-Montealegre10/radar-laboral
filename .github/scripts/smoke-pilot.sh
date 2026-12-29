@@ -8,16 +8,20 @@ DATABASE_PASSWORD=$(openssl rand -hex 20)
 REGISTRATION_INVITE=$(openssl rand -hex 20)
 export ADMIN_PASSWORD DATABASE_PASSWORD REGISTRATION_INVITE
 export RESUME_MODEL=radar-test RESUME_MODEL_URL=http://host.docker.internal:11435
-export SPRING_MAIL_HOST= MAIL_FROM= GREENHOUSE_BOARDS= AGENT_CONFIG= LINKEDIN_CLIENT_ID= LINKEDIN_CLIENT_SECRET=
+export SPRING_MAIL_HOST=host.docker.internal SPRING_MAIL_PORT=11436
+export MAIL_FROM=radar@example.invalid OBSERVABILITY_ALERT_TO=operator@example.invalid
+export GREENHOUSE_BOARDS= AGENT_CONFIG= LINKEDIN_CLIENT_ID= LINKEDIN_CLIENT_SECRET=
 
 compose=(docker compose --project-name radar-pilot)
 python3 .github/scripts/ollama-fixture.py &
 model_pid=$!
+python3 .github/scripts/smtp-fixture.py "$temp/alert.eml" &
+smtp_pid=$!
 cleanup() {
   status=$?
   if [ "$status" -ne 0 ]; then "${compose[@]}" logs app >&2; fi
   "${compose[@]}" down -v
-  kill "$model_pid" 2>/dev/null || true
+  kill "$model_pid" "$smtp_pid" 2>/dev/null || true
   rm -rf "$temp"
 }
 trap cleanup EXIT
@@ -86,3 +90,18 @@ admin="$temp/admin"
 login "$admin" "$ADMIN_USERNAME" "$ADMIN_PASSWORD"
 curl -fsS -b "$admin" "$base/v3/api-docs" | jq -e '.paths | has("/api/profiles")'
 test "$(curl -s -o /dev/null -w '%{http_code}' -b "$candidate" "$base/v3/api-docs")" = 403
+
+# Observability is restricted to the superadministrator and uses the fixture SMTP server.
+url="$base/api/admin/observability"
+test "$(curl -s -o /dev/null -w '%{http_code}' "$url")" = 401
+test "$(curl -s -o /dev/null -w '%{http_code}' -b "$candidate" "$url")" = 403
+test "$(curl -s -o /dev/null -w '%{http_code}' -b "$candidate" -H "X-XSRF-TOKEN: $(token "$candidate")" -X POST "$url/test")" = 403
+curl -fsS -b "$admin" "$url" | jq -e '.mailConfigured'
+test "$(curl -fsS -o /dev/null -w '%{http_code}' -b "$admin" -H "X-XSRF-TOKEN: $(token "$admin")" -X POST "$url/test")" = 202
+for attempt in $(seq 1 25); do
+  if curl -fsS -b "$admin" "$url" | jq -e 'any(.incidents[]; .code == "TEST" and .delivery == "SENT")'; then break; fi
+  sleep 1
+done
+curl -fsS -b "$admin" "$url" | jq -e 'any(.incidents[]; .code == "TEST" and .delivery == "SENT")'
+grep -qi '^To: operator@example.invalid' "$temp/alert.eml"
+grep -q 'Alerta de prueba' "$temp/alert.eml"
