@@ -55,7 +55,7 @@ class AccountRecovery {
         if (demo) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         String fingerprint = digest(input.code());
         var users = db.queryForList("""
-                select username from accounts where recovery_digest=? and enabled for update
+                select username from accounts where recovery_digest=? and enabled and username<>'demo' for update
                 """, String.class, fingerprint);
         if (users.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El código de recuperación no es válido o ya fue utilizado.");

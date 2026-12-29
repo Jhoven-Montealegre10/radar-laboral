@@ -22,6 +22,13 @@ class ApiErrors {
                 field == null ? "Revisa los campos." : "Revisa el campo " + field.getField() + "."));
     }
 
+    @ExceptionHandler({org.springframework.http.converter.HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.ServletRequestBindingException.class})
+    ResponseEntity<Map<String,String>> malformedRequest() {
+        return ResponseEntity.badRequest().body(Map.of("message", "Revisa los datos del formulario."));
+    }
+
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<Map<String,String>> fileSize() {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("message", "El límite del archivo es 5 MB."));

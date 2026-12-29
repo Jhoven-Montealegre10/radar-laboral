@@ -189,6 +189,7 @@
           @for (job of visibleJobs; track job.id) { <ng-container *ngTemplateOutlet="jobRow; context: { $implicit: job }"></ng-container> }
           @empty { <div class="empty"><lucide-icon name="briefcase-business" [size]="24"></lucide-icon><strong>{{ busy() ? t('Cargando vacantes…') : t('Sin vacantes para mostrar') }}</strong><p>{{ profile ? t('Revisa los filtros o prueba otra búsqueda. Las ofertas con datos insuficientes se excluyen cuando hay filtros.') : t('Crea un perfil para consultar las vacantes.') }}</p></div> }
         </div>
+        @if (hasMoreActivity()) { <button class="button outline" [disabled]="busy()" (click)="moreActivity()">{{ t('Cargar más') }}</button> }
       }
 
       @if (views() === 'tracking') {
@@ -204,6 +205,7 @@
             </div>
           } @empty { <div class="empty"><lucide-icon name="list-checks" [size]="24"></lucide-icon><strong>{{ t('Sin postulaciones en esta vista') }}</strong><p>{{ t('Guarda una vacante o registra una postulación para empezar.') }}</p></div> }
         </div>
+        @if (hasMoreActivity()) { <button class="button outline" [disabled]="busy()" (click)="moreActivity()">{{ t('Cargar más') }}</button> }
       }
 
       @if (views() === 'profiles') {
@@ -230,6 +232,7 @@
             </article>
           } @empty { <div class="empty panel"><lucide-icon name="users-round" [size]="24"></lucide-icon><strong>{{ t('Crea tu primer perfil') }}</strong><p>{{ t('Agrega cargos objetivo y analiza tu hoja de vida.') }}</p></div> }
         </div>
+        @if (hasMoreProfiles()) { <button class="button outline" [disabled]="busy()" (click)="moreProfiles()">{{ t('Cargar más') }}</button> }
       }
 
       @if (views() === 'accounts' && admin) {
@@ -252,6 +255,7 @@
             </div>
           }
         </div>
+        @if (hasMoreUsers()) { <button class="button outline" [disabled]="busy()" (click)="moreUsers()">{{ t('Cargar más') }}</button> }
       }
 
       @if (views() === 'catalog' && operator) {
@@ -268,6 +272,7 @@
             </div>
           } @empty { <div class="empty"><strong>{{ busy() ? t('Cargando catálogo…') : t('Sin vacantes compartidas') }}</strong></div> }
         </div>
+        @if (hasMoreCatalog()) { <button class="button outline" [disabled]="busy()" (click)="moreCatalog()">{{ t('Cargar más') }}</button> }
       }
 
       @if (views() === 'settings') {
@@ -349,6 +354,7 @@
               @for (attempt of agentAttempts(); track attempt.id) {
                 <div><strong>{{ attempt.title }} · {{ attempt.company }}</strong><p>{{ attempt.channel === 'EMAIL' ? t('Correo') : t('Formulario') }} · {{ t(attemptLabels[attempt.status]) }}</p><small>{{ attempt.started_at | date:'short':undefined:languageTag }}</small></div>
               }
+              @if (hasMoreAttempts()) { <button class="button outline" [disabled]="busy()" (click)="moreAttempts()">{{ t('Cargar más') }}</button> }
             </section>
           }
         }
@@ -446,6 +452,7 @@
             @for (event of history(); track $index) {
               <div><strong>{{ t(labels[event.status]) }}</strong><small>{{ event.recorded_at | date:'short':undefined:languageTag }}</small>@if (event.notes) { <p>{{ event.notes }}</p> }</div>
             }
+            @if (hasMoreHistory()) { <button class="button outline" [disabled]="busy()" (click)="moreHistory()">{{ t('Cargar más') }}</button> }
           </section>
         }
       }

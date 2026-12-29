@@ -116,3 +116,7 @@ ALTER TABLE daily_recommendations ADD COLUMN IF NOT EXISTS priority int NOT NULL
 CREATE INDEX IF NOT EXISTS agent_attempts_owner_started_idx ON agent_attempts(owner_id,started_at);
 CREATE INDEX IF NOT EXISTS agent_attempts_profile_started_idx ON agent_attempts(profile_id,started_at);
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS consent_max_account int NOT NULL DEFAULT 3;
+
+ALTER TABLE mail_outbox ADD COLUMN IF NOT EXISTS queued_at timestamptz NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS mail_outbox_recipient_queued_idx ON mail_outbox(lower(recipient),queued_at);
+CREATE INDEX IF NOT EXISTS mail_outbox_queued_idx ON mail_outbox(queued_at);

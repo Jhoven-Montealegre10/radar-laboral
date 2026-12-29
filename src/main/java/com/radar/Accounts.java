@@ -34,14 +34,20 @@ class Accounts implements UserDetailsService {
 
     private final JdbcTemplate db;
     private final PasswordEncoder encoder;
+    private final boolean demo;
 
-    Accounts(JdbcTemplate db, PasswordEncoder encoder) {
+    Accounts(JdbcTemplate db, PasswordEncoder encoder,
+             @org.springframework.beans.factory.annotation.Value("${app.demo}") boolean demo) {
         this.db = db;
         this.encoder = encoder;
+        this.demo = demo;
     }
 
     @Override
     public Identity loadUserByUsername(String username) {
+        if (!demo && "demo".equals(normalize(username))) {
+            throw new UsernameNotFoundException("Credenciales incorrectas.");
+        }
         var users = db.query("select * from accounts where username=?", (rs, i) -> new Identity(
                 rs.getLong("id"), rs.getString("username"), rs.getString("password_hash"),
                 Role.valueOf(rs.getString("role")), rs.getBoolean("enabled"), rs.getLong("revision")),
@@ -55,6 +61,7 @@ class Accounts implements UserDetailsService {
     }
 
     boolean current(Identity user) {
+        if (!demo && "demo".equals(user.getUsername())) return false;
         return Boolean.TRUE.equals(db.queryForObject("""
                 select exists(select 1 from accounts where id=? and enabled and revision=?)
                 """, Boolean.class, user.id, user.revision));

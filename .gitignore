@@ -6,3 +6,14 @@ frontend/.angular/
 agent-config.json
 .env.piloto
 compose.override.yaml
+
+# Configuración y credenciales locales
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.kdbx
+credentials.json
+secrets/

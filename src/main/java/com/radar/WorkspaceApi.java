@@ -36,6 +36,7 @@ class WorkspaceApi {
     record Match(long id, String title, String company, String location, String description, String url,
                  String source, List<String> skills, int score) {}
 
+    private static final int USER_MATCH_CANDIDATES = 1000;
     private final JdbcTemplate db;
     private final Integrations integrations;
     private final boolean demo;
@@ -66,13 +67,15 @@ class WorkspaceApi {
     }
 
     @GetMapping("/profiles")
-    List<Map<String, Object>> profiles(Authentication auth) {
+    List<Map<String, Object>> profiles(Authentication auth, @RequestParam(defaultValue=PageWindow.DEFAULT) int limit,
+                                       @RequestParam(defaultValue="0") int offset) {
+        var page = new PageWindow(limit, offset);
         var user = Accounts.identity(auth);
         var profiles = db.queryForList("""
                 select p.id,p.name,p.roles,p.email,p.cv_name,p.skills,p.linkedin_name,p.ui_locale,p.search_filters::text as preferences,a.username as owner
                 from profiles p left join accounts a on p.owner_id=a.id
-                where p.owner_id=? or ? order by p.id
-                """, user.id, user.admin());
+                where p.owner_id=? or ? order by (p.owner_id=?) desc,p.id limit ? offset ?
+                """, user.id, user.admin(), user.id, page.limit(), page.offset());
         profiles.forEach(profile -> profile.computeIfPresent("preferences", (key, value) -> searchFilters.read((String) value)));
         return profiles;
     }
@@ -171,20 +174,35 @@ class WorkspaceApi {
                            List<Map<String, Object>> daily) {}
 
     @GetMapping("/workspace/activity")
-    List<ProfileActivity> accountActivity(Authentication auth) {
+    List<ProfileActivity> accountActivity(Authentication auth,
+            @RequestParam(defaultValue="5") int profileLimit, @RequestParam(defaultValue="0") int profileOffset,
+            @RequestParam(defaultValue="25") int limit, @RequestParam(defaultValue="0") int offset) {
+        var profilePage = new PageWindow(profileLimit, profileOffset);
+        var page = new PageWindow(limit, offset);
+        if (profileLimit > 10 || limit > 50) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paginación inválida.");
+        }
         var owner = Accounts.identity(auth);
-        return db.queryForList("select id from profiles where owner_id=? order by id", Long.class, owner.id)
-                .stream().map(id -> new ProfileActivity(id, matchesForProfile(id), applications(id, auth),
-                        dailyRecommendations(id, auth))).toList();
+        return db.queryForList("select id from profiles where owner_id=? order by id limit ? offset ?",
+                        Long.class, owner.id, profilePage.limit(), profilePage.offset())
+                .stream().map(id -> new ProfileActivity(id, page.slice(matchesForProfile(id, USER_MATCH_CANDIDATES)),
+                        applications(id, auth, page.limit(), page.offset()),
+                        offset == 0 ? dailyRecommendations(id, auth, 15, 0) : List.of())).toList();
     }
 
     @GetMapping("/profiles/{id}/matches")
-    List<Match> matches(@PathVariable long id, Authentication auth) {
+    List<Match> matches(@PathVariable long id, Authentication auth,
+                       @RequestParam(defaultValue=PageWindow.DEFAULT) int limit,
+                       @RequestParam(defaultValue="0") int offset) {
         requireProfile(id, auth);
-        return matchesForProfile(id);
+        return new PageWindow(limit, offset).slice(matchesForProfile(id, USER_MATCH_CANDIDATES));
     }
 
     List<Match> matchesForProfile(long id) {
+        return matchesForProfile(id, Integer.MAX_VALUE);
+    }
+
+    private List<Match> matchesForProfile(long id, int candidates) {
         var rows = db.queryForList("select roles,skills,owner_id,search_filters::text as preferences from profiles where id=?", id);
         require(!rows.isEmpty());
         var profile = rows.getFirst();
@@ -193,7 +211,7 @@ class WorkspaceApi {
         var preferences = searchFilters.read((String) profile.get("preferences"));
         return db.query("""
                 select * from vacancies where active and not hidden and (owner_id is null or owner_id=?)
-                order by id desc
+                order by (owner_id is not null) desc,id desc limit ?
                 """, (rs, index) -> {
             var facts = SearchFilters.withLocation(searchFilters.read(rs.getString("search_facts")), rs.getString("location"));
             if (!SearchFilters.matches(preferences, facts)) return null;
@@ -205,20 +223,22 @@ class WorkspaceApi {
             int score = role ? Math.min(100, 40 + skillScore) : skillScore;
             return new Match(rs.getLong("id"), title, rs.getString("company"), rs.getString("location"),
                     description, rs.getString("url"), rs.getString("source"), matched, score);
-        }, profile.get("owner_id")).stream().filter(java.util.Objects::nonNull).sorted(Comparator.comparingInt(Match::score).reversed()).toList();
+        }, profile.get("owner_id"), candidates).stream().filter(java.util.Objects::nonNull).sorted(Comparator.comparingInt(Match::score).reversed()).toList();
     }
 
     @GetMapping("/profiles/{id}/daily-recommendations")
-    List<Map<String, Object>> dailyRecommendations(@PathVariable long id, Authentication auth) {
+    List<Map<String, Object>> dailyRecommendations(@PathVariable long id, Authentication auth,
+            @RequestParam(defaultValue="15") int limit, @RequestParam(defaultValue="0") int offset) {
         requireProfile(id, auth);
+        var page = new PageWindow(limit, offset);
         var rows = db.queryForList("""
                 select v.id,v.title,v.company,v.location,v.url,v.source,r.score,r.reviewed_on,
                        v.search_facts::text as facts,p.search_filters::text as preferences
                 from daily_recommendations r join vacancies v on v.id=r.vacancy_id join profiles p on p.id=r.profile_id
                 where r.profile_id=? and v.active and not v.hidden
                 and not exists(select 1 from applications a where a.profile_id=r.profile_id and a.vacancy_id=v.id)
-                order by r.priority,r.score desc,v.id desc
-                """, id);
+                order by r.priority,r.score desc,v.id desc limit ? offset ?
+                """, id, page.limit(), page.offset());
         return rows.stream().filter(row -> SearchFilters.matches(searchFilters.read((String) row.remove("preferences")),
                 SearchFilters.withLocation(searchFilters.read((String) row.remove("facts")), (String) row.get("location")))).toList();
     }
@@ -257,13 +277,15 @@ class WorkspaceApi {
     }
 
     @GetMapping("/profiles/{id}/applications")
-    List<Map<String, Object>> applications(@PathVariable long id, Authentication auth) {
+    List<Map<String, Object>> applications(@PathVariable long id, Authentication auth,
+            @RequestParam(defaultValue=PageWindow.DEFAULT) int limit, @RequestParam(defaultValue="0") int offset) {
         requireProfile(id, auth);
+        var page = new PageWindow(limit, offset);
         return db.queryForList("""
                 select a.id,a.vacancy_id,a.status,a.notes,a.updated_at,v.title,v.company,v.location,v.url,v.source
                 from applications a join vacancies v on v.id=a.vacancy_id where a.profile_id=?
-                order by a.updated_at desc,a.id desc
-                """, id);
+                order by a.updated_at desc,a.id desc limit ? offset ?
+                """, id, page.limit(), page.offset());
     }
 
     @PostMapping("/profiles/{id}/applications")
@@ -309,8 +331,10 @@ class WorkspaceApi {
     }
 
     @GetMapping("/profiles/{id}/applications/{applicationId}/history")
-    List<Map<String, Object>> history(@PathVariable long id, @PathVariable long applicationId, Authentication auth) {
+    List<Map<String, Object>> history(@PathVariable long id, @PathVariable long applicationId, Authentication auth,
+            @RequestParam(defaultValue=PageWindow.DEFAULT) int limit, @RequestParam(defaultValue="0") int offset) {
         requireProfile(id, auth);
+        var page = new PageWindow(limit, offset);
         require(Boolean.TRUE.equals(db.queryForObject("""
                 select exists(select 1 from applications where id=? and profile_id=?)
                 """, Boolean.class, applicationId, id)));
@@ -319,8 +343,8 @@ class WorkspaceApi {
                 union all
                 select status,notes,updated_at from applications where id=?
                   and not exists(select 1 from application_history where application_id=?)
-                order by recorded_at desc
-                """, applicationId, applicationId, applicationId);
+                order by recorded_at desc limit ? offset ?
+                """, applicationId, applicationId, applicationId, page.limit(), page.offset());
     }
 
     void recordHistory(long applicationId) {
@@ -332,12 +356,18 @@ class WorkspaceApi {
 
     void queueMail(long profile, long application, Status status) {
         if (demo || status != Status.SENT) return;
+        db.execute("select pg_advisory_xact_lock(649810128)");
         db.update("""
                 insert into mail_outbox(application_id,recipient,body)
                 select a.id,p.email,'Postulación registrada: ' || v.title || ' en ' || v.company ||
                   chr(10) || 'Perfil: ' || p.name || chr(10) || v.url
                 from applications a join vacancies v on v.id=a.vacancy_id join profiles p on p.id=a.profile_id
                 where a.id=? and p.id=? and p.email<>'' and v.source<>'DEMO'
+                and (select count(*) from mail_outbox m where lower(m.recipient)=lower(p.email)
+                     and m.queued_at > now()-interval '1 hour') < 12
+                and (select count(*) from mail_outbox m join applications prior on prior.id=m.application_id
+                     join profiles owner_profile on owner_profile.id=prior.profile_id
+                     where owner_profile.owner_id=p.owner_id and m.queued_at > now()-interval '24 hours') < 24
                 on conflict(application_id) do nothing
                 """, application, profile);
     }

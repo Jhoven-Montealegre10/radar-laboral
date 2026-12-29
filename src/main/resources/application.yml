@@ -1,4 +1,13 @@
 server:
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-exception: false
+    include-binding-errors: never
+  tomcat:
+    max-http-form-post-size: 64KB
+    max-swallow-size: 6MB
+    connection-timeout: 10s
   address: 0.0.0.0
   port: ${PORT:3000}
   servlet:

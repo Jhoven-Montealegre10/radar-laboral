@@ -14,7 +14,9 @@
             "index": "src/index.html",
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.json",
-            "styles": ["src/styles.css"]
+            "assets": [{ "glob": "@(radar|layout-dashboard|briefcase-business|users-round|settings|chevron-down|arrow-up-right|search|plus|target|send|calendar-days|bookmark|map-pin|sparkles|file-text|upload|x|external-link|refresh-cw|linkedin|mail|code-xml|network|check|menu|chevron-right|list-checks).svg", "input": "node_modules/lucide-static/icons", "output": "media/icons" }],
+            "styles": ["src/styles.css"],
+            "optimization": { "scripts": true, "styles": { "minify": true, "inlineCritical": false }, "fonts": false }
           }
         }
       }

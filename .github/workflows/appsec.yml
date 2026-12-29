@@ -1,0 +1,90 @@
+name: Verificación AppSec
+on:
+  pull_request:
+  push:
+    branches: [main, appsec/hardening]
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Compilar y ejecutar pruebas
+        run: docker compose up --build -d --wait
+      - name: Verificar cabeceras y autenticación
+        run: |
+          set -eu
+          curl -fsS -c /tmp/radar-cookies -D /tmp/radar-headers -o /tmp/radar-session http://127.0.0.1:3000/api/session
+          grep -qi '^content-security-policy:' /tmp/radar-headers
+          grep -qi '^x-frame-options: DENY' /tmp/radar-headers
+          grep -qi '^x-content-type-options: nosniff' /tmp/radar-headers
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/profiles)
+          test "$code" = 401
+          curl -fsS http://127.0.0.1:3000/media/icons/radar.svg | grep -q '<svg'
+          csrf=$(awk '$6 == "XSRF-TOKEN" {print $7}' /tmp/radar-cookies)
+          test -n "$csrf"
+          code=$(curl -fsS -o /dev/null -w '%{http_code}' -b /tmp/radar-cookies -c /tmp/radar-cookies \
+            -H "X-XSRF-TOKEN: $csrf" --data-urlencode 'username=demo' \
+            --data-urlencode 'password=RadarDemo-2026' http://127.0.0.1:3000/api/login)
+          test "$code" = 204
+          curl -fsS -b /tmp/radar-cookies http://127.0.0.1:3000/api/session | jq -e '.user.username == "demo"'
+          curl -fsS -b /tmp/radar-cookies http://127.0.0.1:3000/api/profiles | jq -e 'type == "array" and length >= 2'
+          code=$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/radar-cookies http://127.0.0.1:3000/v3/api-docs)
+          test "$code" = 403
+      - name: Registrar el resultado
+        if: failure()
+        run: docker compose logs
+      - name: Detener los contenedores de prueba
+        if: always()
+        run: docker compose down -v
+  npm-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Consultar avisos de dependencias npm
+        run: docker run --rm -v "$PWD/frontend:/project:ro" -w /project node:24-alpine npm audit --audit-level=low
+
+  maven-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Consultar OSV para dependencias Maven de ejecución
+        run: |
+          mvn -B -ntp dependency:list -DincludeScope=runtime -DoutputFile=/tmp/radar-maven.txt
+          python3 <<'PY'
+          import json
+          import re
+          import urllib.request
+
+          rows = open('/tmp/radar-maven.txt').read().splitlines()
+          deps = []
+          for line in rows:
+              match = re.match(r'^\s+([^:\s]+):([^:\s]+):[^:\s]+:(?:[^:\s]+:)?([^:\s]+):(?:compile|runtime)\b', line)
+              if match:
+                  group, artifact, version = match.groups()
+                  deps.append({'package': {'ecosystem': 'Maven', 'name': f'{group}:{artifact}'}, 'version': version})
+          if not deps:
+              raise SystemExit('Maven inventory is empty')
+          request = urllib.request.Request(
+              'https://api.osv.dev/v1/querybatch',
+              data=json.dumps({'queries': deps}).encode(),
+              headers={'Content-Type': 'application/json'},
+          )
+          with urllib.request.urlopen(request, timeout=45) as response:
+              result = json.load(response)['results']
+          print(f'Scanned {len(deps)} resolved Maven dependencies')
+          if len(result) != len(deps):
+              raise SystemExit('Unexpected OSV response size')
+          advisories = 0
+          for dep, entry in zip(deps, result):
+              for vuln in entry.get('vulns', []):
+                  advisories += 1
+                  print(dep['package']['name'], dep['version'], vuln['id'])
+          if advisories:
+              raise SystemExit(f'{advisories} OSV advisory matches')
+          print('No OSV advisory matches')
+          PY

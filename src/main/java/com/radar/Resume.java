@@ -39,24 +39,61 @@ final class Resume {
 
     static String extract(MultipartFile file) throws IOException {
         String name = filename(file).toLowerCase(Locale.ROOT);
+        if (file.isEmpty() || file.getSize() > 5L * 1024 * 1024) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El archivo está vacío o supera 5 MB.");
+        }
+        byte[] bytes = file.getBytes();
         String content;
         if (name.endsWith(".pdf")) {
-            try (var document = Loader.loadPDF(file.getBytes())) {
+            if (!validPdfHeader(bytes)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El contenido no corresponde a un PDF.");
+            }
+            try (var document = Loader.loadPDF(bytes)) {
                 var extractor = new PDFTextStripper();
                 extractor.setEndPage(30);
-                content = extractor.getText(document);
+                var output = new LimitedText();
+                extractor.writeText(document, output);
+                content = output.value.toString();
             } catch (IOException exception) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El PDF no se puede leer.");
             }
         } else if (name.endsWith(".txt")) {
-            content = new String(file.getBytes(), StandardCharsets.UTF_8);
+            try {
+                content = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            } catch (java.nio.charset.CharacterCodingException exception) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Usa un archivo TXT codificado en UTF-8.");
+            }
+            if (content.codePoints().anyMatch(code -> Character.isISOControl(code)
+                    && code != '\t' && code != '\n' && code != '\r')) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El contenido no corresponde a un TXT.");
+            }
         } else {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sube un PDF con texto o un TXT.");
+        }
+        if (content.length() > 250_000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La hoja de vida contiene demasiado texto.");
         }
         if (content.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El archivo no contiene texto legible.");
         }
         return content;
+    }
+
+    static boolean validPdfHeader(byte[] bytes) {
+        byte[] header = "%PDF-".getBytes(StandardCharsets.US_ASCII);
+        return bytes.length >= header.length
+                && java.util.Arrays.equals(bytes, 0, header.length, header, 0, header.length);
+    }
+
+    private static final class LimitedText extends java.io.Writer {
+        private final StringBuilder value = new StringBuilder();
+
+        @Override public void write(char[] text, int offset, int length) throws IOException {
+            if (length > 250_000 - value.length()) throw new IOException("Texto demasiado extenso.");
+            value.append(text, offset, length);
+        }
+        @Override public void flush() {}
+        @Override public void close() {}
     }
 
     static Analysis analyzeText(String content) {
