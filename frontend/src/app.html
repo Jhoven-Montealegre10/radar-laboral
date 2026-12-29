@@ -258,6 +258,36 @@
         @if (hasMoreUsers()) { <button class="button outline" [disabled]="busy()" (click)="moreUsers()">{{ t('Cargar más') }}</button> }
       }
 
+      @if (views() === 'observability' && admin) {
+        <section class="panel">
+          <div class="section-head">
+            <h2>{{ t('Observabilidad') }}</h2>
+            <div class="actions">
+              <button class="button outline" [disabled]="busy()" (click)="refreshObservability()">{{ t('Actualizar') }}</button>
+              <button class="button outline" [disabled]="busy() || !observability()?.mailConfigured" (click)="sendObservabilityTest()">{{ t('Enviar alerta de prueba') }}</button>
+            </div>
+          </div>
+          @if (observability(); as monitor) {
+            <p>{{ t(monitor.mailConfigured ? 'Alertas por correo configuradas' : 'Alertas por correo sin configurar') }}</p>
+            @for (incident of monitor.incidents; track incident.id) {
+              <div class="setting">
+                <div>
+                  <h3>{{ t(incident.title) }}</h3>
+                  <p>{{ t(incident.action) }}</p>
+                  <small>{{ incident.lastSeen | date:'short':undefined:languageTag }} · {{ t('Eventos') }} {{ incident.occurrences }} · {{ t(incidentDelivery[incident.delivery]) }}</small>
+                </div>
+                <span class="pill">{{ t(incidentSeverity[incident.severity]) }}</span>
+              </div>
+            } @empty {
+              <p>{{ t('Sin incidentes registrados.') }}</p>
+            }
+            @if (moreIncidents()) {
+              <button class="button outline" [disabled]="busy()" (click)="refreshObservability(true)">{{ t('Cargar más') }}</button>
+            }
+          }
+        </section>
+      }
+
       @if (views() === 'catalog' && operator) {
         <div class="page-head"><div><h1>{{ t('Catálogo público') }}</h1><p>{{ t('Gestiona la visibilidad de las vacantes compartidas.') }}</p></div>
           @if (options().discovery) { <button class="button outline" (click)="refreshJobs()" [disabled]="busy()"><lucide-icon name="refresh-cw" [size]="16"></lucide-icon> {{ t('Actualizar fuentes') }}</button> }

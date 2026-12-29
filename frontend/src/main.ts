@@ -11,10 +11,13 @@ import { SearchFiltersComponent, SearchPreferences, describePreferences, emptyPr
 import { RadarIcon } from './radar-icon';
 
 type Status = 'SAVED' | 'SENT' | 'REPLIED' | 'INTERVIEW' | 'OFFER' | 'SELECTED' | 'REJECTED' | 'CLOSED';
-type View = 'home' | 'jobs' | 'tracking' | 'profiles' | 'settings' | 'accounts' | 'catalog';
+type View = 'home' | 'jobs' | 'tracking' | 'profiles' | 'settings' | 'accounts' | 'catalog' | 'observability';
 type Role = 'SUPER_ADMIN' | 'OPERATIONS' | 'CANDIDATE';
 interface Viewer { id: number; username: string; role: Role }
 interface Account extends Viewer { enabled: boolean; profiles: number }
+interface Incident { id: number; severity: 'INFO' | 'MEDIUM' | 'HIGH'; title: string; action: string;
+  occurrences: number; lastSeen: string; delivery: 'SENT' | 'PENDING' | 'DISABLED' | 'BELOW_THRESHOLD' | 'FAILED' }
+interface Observability { mailConfigured: boolean; incidents: Incident[] }
 interface Overview { users: number; profiles: number; applications: number; vacancies: number }
 interface CatalogItem { id: number; title: string; company: string; source: string; active: boolean; upstream_active: boolean; facts: SearchPreferences }
 interface AgentSettings { available: boolean; enabled: boolean; fullName: string; email: string; filename: string; mailboxConnected: boolean; accountLimit: number | null }
@@ -46,6 +49,7 @@ class RadarApp {
     { id: 'jobs', icon: 'briefcase-business', label: 'Vacantes' },
     { id: 'tracking', icon: 'list-checks', label: 'Postulaciones' },
     { id: 'profiles', icon: 'users-round', label: 'Mis perfiles' },
+    { id: 'observability', icon: 'radar', label: 'Observabilidad' },
     { id: 'catalog', icon: 'briefcase-business', label: 'Catálogo público' },
     { id: 'accounts', icon: 'users-round', label: 'Administración' },
     { id: 'settings', icon: 'settings', label: 'Configuración' }
@@ -142,7 +146,7 @@ class RadarApp {
   get admin() { return this.user?.role === 'SUPER_ADMIN'; }
   get operator() { return this.admin || this.user?.role === 'OPERATIONS'; }
   get visibleNav() {
-    return this.nav.filter(item => (item.id !== 'accounts' || this.admin) && (item.id !== 'catalog' || this.operator));
+    return this.nav.filter(item => ((item.id !== 'accounts' && item.id !== 'observability') || this.admin) && (item.id !== 'catalog' || this.operator));
   }
   get profile() { return this.profiles().find(profile => profile.id === this.active()); }
   get title() { return this.nav.find(item => item.id === this.views())?.label ?? ''; }
@@ -281,6 +285,8 @@ class RadarApp {
     this.users.set([]);
     this.catalog.set([]);
     this.overview.set(null);
+    this.observability.set(null);
+    this.moreIncidents.set(false);
     this.active.set(0);
     this.views.set('home');
     this.dialog = '';
@@ -295,6 +301,34 @@ class RadarApp {
     this.users.set(users);
     this.hasMoreUsers.set(users.length === 50);
     this.overview.set(overview);
+  }
+
+  readonly observability = signal<Observability | null>(null);
+  readonly moreIncidents = signal(false);
+  readonly incidentSeverity = { INFO: 'Informativa', MEDIUM: 'Media', HIGH: 'Alta' } as const;
+  readonly incidentDelivery = {
+    SENT: 'Correo enviado', PENDING: 'Correo pendiente', DISABLED: 'Correo deshabilitado',
+    BELOW_THRESHOLD: 'Registrada', FAILED: 'Falló el correo'
+  } as const;
+
+  refreshObservability(append = false) {
+    void this.run(async () => {
+      const previous = append ? this.observability()?.incidents ?? [] : [];
+      const data = await this.api<Observability>(`/admin/observability?limit=25&offset=${previous.length}`);
+      if (!this.admin) return;
+      this.observability.set({ ...data, incidents: [...previous, ...data.incidents] });
+      this.moreIncidents.set(data.incidents.length === 25);
+    });
+  }
+
+  sendObservabilityTest() {
+    void this.run(async () => {
+      await this.api('/admin/observability/test', 'POST');
+      const data = await this.api<Observability>('/admin/observability?limit=25');
+      if (!this.admin) return;
+      this.observability.set(data);
+      this.moreIncidents.set(data.incidents.length === 25);
+    }, 'Alerta de prueba registrada.');
   }
 
   private async loadCatalog() {
@@ -480,6 +514,7 @@ class RadarApp {
     if (!this.visibleNav.some(item => item.id === page)) return;
     this.views.set(page);
     if (page === 'accounts') void this.run(() => this.loadAdmin());
+    if (page === 'observability') this.refreshObservability();
     if (page === 'catalog') void this.run(() => this.loadCatalog());
     this.menu = false;
     this.profileMenu = false;
