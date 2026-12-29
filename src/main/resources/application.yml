@@ -18,6 +18,10 @@ server:
         same-site: lax
         secure: ${SESSION_COOKIE_SECURE:false}
 spring:
+  data:
+    redis:
+      connect-timeout: 250ms
+      timeout: 250ms
   config:
     import: optional:file:./.env[.properties]
   datasource:
@@ -38,6 +42,9 @@ spring:
       mail.smtp.writetimeout: 5000
       mail.smtp.starttls.enable: true
 app:
+  match-cache:
+    enabled: ${MATCH_CACHE_ENABLED:false}
+    namespace: ${MATCH_CACHE_NAMESPACE:radar}
   search-model: ${SEARCH_MODEL:${AGENT_MODEL:}}
   search-model-url: ${SEARCH_MODEL_URL:${AGENT_MODEL_URL:http://127.0.0.1:11434}}
   resume-model: ${RESUME_MODEL:${AGENT_MODEL:}}

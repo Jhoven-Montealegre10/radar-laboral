@@ -19,6 +19,8 @@ Radar Laboral ayuda a organizar la búsqueda de empleo desde una sola cuenta. Pu
    ```
 
 4. Abre [http://localhost:3000](http://localhost:3000). El primer arranque puede tardar unos minutos.
+   Docker Compose inicia Redis para acelerar consultas repetidas de vacantes. Si quieres ejecutar la aplicación sin usar el caché, configura `MATCH_CACHE_ENABLED=false` en tu archivo `.env` local.
+
 5. Para detener la aplicación y conservar los datos locales, ejecuta `docker compose down`.
 
 ## Cómo usarla
@@ -28,11 +30,32 @@ Radar Laboral ayuda a organizar la búsqueda de empleo desde una sola cuenta. Pu
 3. En **Vacantes**, consulta las oportunidades de tus perfiles y guarda las que te interesen.
 4. En **Seguimiento**, revisa y actualiza el estado de tus postulaciones.
 
+## Configurar la IA con Ollama
+
+La demo permite probar perfiles, vacantes y seguimiento con datos ficticios. Para usar un modelo, inicia una instalación privada separada de la demo.
+
+1. Instala [Ollama](https://ollama.com/download) en el equipo que ejecuta Docker. Inicia Ollama y descarga el modelo. Como punto de partida para CV en español, usa `qwen2.5:7b`. Si el equipo tiene poca memoria, prueba `qwen2.5:3b` y revisa la calidad de los resultados.
+   
+   ```bash
+   ollama pull qwen2.5:7b
+   ollama list
+   ```
+
+2. Crea un archivo privado `.env.piloto` con `DEMO=false`, `RADAR_PORT=3001`, `AGENT_MODEL=qwen2.5:7b`, un `ADMIN_USERNAME` propio, una `ADMIN_PASSWORD` de al menos 12 caracteres y una `DATABASE_PASSWORD` distinta de la demo. El valor de `AGENT_MODEL` debe coincidir con el nombre de `ollama list`. Guarda las credenciales fuera de Git.
+3. Docker usa `http://host.docker.internal:11434` para comunicarse con Ollama. Si en Linux el contenedor no puede conectarse, configura `OLLAMA_HOST` para que Ollama escuche en una interfaz alcanzable desde Docker y restringe el puerto a la red local necesaria. Para un servidor Ollama privado ya instalado, configura su URL en `AGENT_MODEL_URL`.
+4. Arranca el piloto con una base separada. Entra en [http://localhost:3001](http://localhost:3001) con tu cuenta inicial. Usa un CV ficticio para comprobar la generación ATS antes de trabajar con documentos reales.
+
+   ```bash
+   docker compose --env-file .env.piloto -p radar-piloto up --build -d --wait
+   ```
+
+5. Para importar vacantes reales, configura fuentes autorizadas, por ejemplo tableros públicos compatibles en `GREENHOUSE_BOARDS`. Los envíos reales requieren configurar el canal correspondiente y autorizar su uso por perfil. Revisa el borrador, las vacantes y las postulaciones de prueba antes de activar envíos.
+
 ## Stack tecnológico
 
 - Java 21, Spring Boot 4.1 y Maven, en arquitectura monolítica.
 - Angular 22 y TypeScript 6.
-- PostgreSQL 16.
+- PostgreSQL 16 y Redis 8 para el caché de rankings.
 - OpenAPI y Swagger UI para documentar la API.
 - JUnit para las pruebas del backend.
-- Docker y Docker Compose para la instalación local.
+- Docker y Docker Compose para la instalación local. Ollama para ejecutar el modelo.

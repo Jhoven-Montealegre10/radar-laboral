@@ -44,10 +44,11 @@ class WorkspaceApi {
     private final ResumeCoach coach;
     private final SearchFilters searchFilters;
     private final Invitations invitations;
+    private final MatchCache matchCache;
     record Viewer(long id, String username, Accounts.Role role) {}
     record Session(boolean demo, boolean linkedin, boolean discovery, boolean mail, boolean registration, Viewer user) {}
 
-    WorkspaceApi(JdbcTemplate db, Integrations integrations, Accounts accounts, Invitations invitations, ResumeCoach coach, SearchFilters searchFilters, @Value("${app.demo}") boolean demo) {
+    WorkspaceApi(JdbcTemplate db, Integrations integrations, Accounts accounts, Invitations invitations, ResumeCoach coach, SearchFilters searchFilters, MatchCache matchCache, @Value("${app.demo}") boolean demo) {
         this.db = db;
         this.integrations = integrations;
         this.demo = demo;
@@ -55,6 +56,7 @@ class WorkspaceApi {
         this.invitations = invitations;
         this.coach = coach;
         this.searchFilters = searchFilters;
+        this.matchCache = matchCache;
     }
 
     @GetMapping("/session")
@@ -185,7 +187,7 @@ class WorkspaceApi {
         var owner = Accounts.identity(auth);
         return db.queryForList("select id from profiles where owner_id=? order by id limit ? offset ?",
                         Long.class, owner.id, profilePage.limit(), profilePage.offset())
-                .stream().map(id -> new ProfileActivity(id, page.slice(matchesForProfile(id, USER_MATCH_CANDIDATES)),
+                .stream().map(id -> new ProfileActivity(id, page.slice(interactiveMatches(id)),
                         applications(id, auth, page.limit(), page.offset()),
                         offset == 0 ? dailyRecommendations(id, auth, 15, 0) : List.of())).toList();
     }
@@ -195,7 +197,7 @@ class WorkspaceApi {
                        @RequestParam(defaultValue=PageWindow.DEFAULT) int limit,
                        @RequestParam(defaultValue="0") int offset) {
         requireProfile(id, auth);
-        return new PageWindow(limit, offset).slice(matchesForProfile(id, USER_MATCH_CANDIDATES));
+        return new PageWindow(limit, offset).slice(interactiveMatches(id));
     }
 
     List<Match> matchesForProfile(long id) {
@@ -203,9 +205,36 @@ class WorkspaceApi {
     }
 
     private List<Match> matchesForProfile(long id, int candidates) {
-        var rows = db.queryForList("select roles,skills,owner_id,search_filters::text as preferences from profiles where id=?", id);
+        return rank(profileForMatching(id), candidates);
+    }
+
+    private List<Match> interactiveMatches(long id) {
+        var profile = profileForMatching(id);
+        if (!matchCache.available()) return rank(profile, USER_MATCH_CANDIDATES);
+
+        // Fingerprint the same candidate window used for ranking without loading its text.
+        String version = db.queryForObject("""
+                select md5(coalesce(string_agg(id::text || ':' || revision, ',' order by id), ''))
+                from (
+                    select id, xmin::text as revision
+                    from vacancies where active and not hidden and (owner_id is null or owner_id=?)
+                    order by (owner_id is not null) desc,id desc limit ?
+                ) candidates
+                """, String.class, profile.get("owner_id"), USER_MATCH_CANDIDATES);
+        String key = profile.get("owner_id") + ":" + id + ":" + profile.get("revision") + ":" + version;
+        return matchCache.get(key, () -> rank(profile, USER_MATCH_CANDIDATES));
+    }
+
+    private Map<String, Object> profileForMatching(long id) {
+        var rows = db.queryForList("""
+                select roles, skills, owner_id, search_filters::text as preferences, xmin::text as revision
+                from profiles where id=?
+                """, id);
         require(!rows.isEmpty());
-        var profile = rows.getFirst();
+        return rows.getFirst();
+    }
+
+    private List<Match> rank(Map<String, Object> profile, int candidates) {
         var skills = Resume.split((String) profile.get("skills"));
         var roles = Resume.split((String) profile.get("roles"));
         var preferences = searchFilters.read((String) profile.get("preferences"));
