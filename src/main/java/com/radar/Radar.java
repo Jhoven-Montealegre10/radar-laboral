@@ -93,8 +93,23 @@ public class Radar {
     @Bean
     ApplicationRunner seed(JdbcTemplate db, Accounts accounts, TransactionTemplate transactions,
             @Value("${app.demo}") boolean demo, @Value("${app.admin-username}") String admin,
-            @Value("${app.admin-password}") String password) {
-        return args -> transactions.executeWithoutResult(status -> {
+            @Value("${app.admin-password}") String password,
+            @Value("${spring.datasource.password:}") String databasePassword) {
+        return args -> {
+            requirePrivateDatabasePassword(demo, databasePassword);
+            seedDatabase(db, accounts, transactions, demo, admin, password);
+        };
+    }
+
+    static void requirePrivateDatabasePassword(boolean demo, String password) {
+        if (!demo && (password.isBlank() || password.equals("radar_demo_local"))) {
+            throw new IllegalStateException("Configura una DATABASE_PASSWORD propia para el modo privado.");
+        }
+    }
+
+    private void seedDatabase(JdbcTemplate db, Accounts accounts, TransactionTemplate transactions,
+                              boolean demo, String admin, String password) {
+        transactions.executeWithoutResult(status -> {
             db.execute("select pg_advisory_xact_lock(649810126)");
             long owner;
             if (demo) {
