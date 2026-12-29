@@ -33,6 +33,23 @@ jobs:
           curl -fsS -b /tmp/radar-cookies http://127.0.0.1:3000/api/profiles | jq -e 'type == "array" and length >= 2'
           code=$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/radar-cookies http://127.0.0.1:3000/v3/api-docs)
           test "$code" = 403
+      - name: Verificar caché, paginación e indisponibilidad de Redis
+        run: |
+          set -eu
+          base=http://127.0.0.1:3000
+          profile=$(curl -fsS -b /tmp/radar-cookies "$base/api/profiles" | jq -er '.[0].id')
+          url="$base/api/profiles/$profile/matches"
+          curl -fsS -b /tmp/radar-cookies "$url" | jq -Sc 'select(length >= 2)' > /tmp/radar-ranking
+          test -s /tmp/radar-ranking
+          key=$(docker compose exec -T redis redis-cli --scan --pattern 'radar:matches:v1:*' | tr -d '\r')
+          test -n "$key"
+          test "$(docker compose exec -T redis redis-cli TTL "$key" | tr -d '\r')" -gt 0
+          docker compose exec -T redis redis-cli PEXPIRE "$key" 120000
+          curl -fsS -b /tmp/radar-cookies "$url?limit=1&offset=1" | jq -Sc . > /tmp/radar-page
+          jq -Sc '.[1:2]' /tmp/radar-ranking | diff - /tmp/radar-page
+          test "$(docker compose exec -T redis redis-cli TTL "$key" | tr -d '\r')" -le 120
+          docker compose stop redis
+          curl -fsS -b /tmp/radar-cookies "$url" | jq -Sc . | diff /tmp/radar-ranking -
       - name: Registrar el resultado
         if: failure()
         run: docker compose logs
