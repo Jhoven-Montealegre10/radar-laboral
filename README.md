@@ -51,6 +51,19 @@ La demo permite probar perfiles, vacantes y seguimiento con datos ficticios. Par
 
 5. Para importar vacantes reales, configura fuentes autorizadas, por ejemplo tableros públicos compatibles en `GREENHOUSE_BOARDS`. Los envíos reales requieren configurar el canal correspondiente y autorizar su uso por perfil. Revisa el borrador, las vacantes y las postulaciones de prueba antes de activar envíos.
 
+## Despliegue en servidor
+
+1. Copia `deploy/production.env.example` como `.env.prod`, limita sus permisos a `600` y completa las contraseñas privadas. En el primer arranque, configura la contraseña del superadministrador. Usa un proyecto Compose separado del piloto.
+2. Si usas Caddy en el host, adapta `deploy/Caddyfile.example` con el dominio real. El proxy publica HTTPS y se comunica con la aplicación por `127.0.0.1:3000`.
+3. Inicia los servicios desde la raíz del repositorio.
+
+   ```bash
+   docker compose --env-file .env.prod -p radar-prod \
+     -f compose.yaml -f compose.production.yaml up --build -d --wait
+   ```
+
+   El archivo de producción exige una contraseña de PostgreSQL, desactiva la demo, activa cookies seguras y configura el reinicio de los tres servicios. Si reutilizas un volumen, cambiar la variable de entorno no cambia por sí solo la contraseña del rol de PostgreSQL.
+
 ## Alertas de observabilidad
 
 En una instalación privada, configura `OBSERVABILITY_ALERT_TO` con el correo del responsable y completa `MAIL_FROM` y las variables SMTP del proveedor en tu archivo privado de entorno. Entra como superadministrador, abre **Observabilidad** y pulsa **Enviar alerta de prueba**. El panel muestra si el correo está pendiente, se envió o agotó los reintentos. Las alertas se agrupan por categoría en bloques de 30 minutos y el historial se conserva 30 días.

@@ -1,0 +1,14 @@
+services:
+  app:
+    restart: unless-stopped
+    environment:
+      DEMO: "false"
+      SESSION_COOKIE_SECURE: "true"
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Configura DATABASE_PASSWORD en el entorno privado}
+      MATCH_CACHE_NAMESPACE: ${MATCH_CACHE_NAMESPACE:-radar-prod}
+  db:
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Configura DATABASE_PASSWORD en el entorno privado}
+  redis:
+    restart: unless-stopped

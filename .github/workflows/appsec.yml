@@ -56,6 +56,8 @@ jobs:
           curl -fsS -b /tmp/radar-cookies "$url" | jq -Sc . | diff /tmp/radar-ranking -
       - name: Probar registro, CV con proveedor simulado y postulación de candidato
         run: bash .github/scripts/smoke-pilot.sh
+      - name: Verificar configuración y arranque de producción
+        run: bash .github/scripts/smoke-production.sh
       - name: Registrar el resultado
         if: failure()
         run: docker compose logs
