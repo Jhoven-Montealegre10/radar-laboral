@@ -2,7 +2,6 @@ package com.radar;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.net.URI;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -12,12 +11,9 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 
 @Service
 class ResumeCoach {
@@ -45,32 +41,22 @@ class ResumeCoach {
     private final JdbcTemplate db;
     private final ObjectMapper mapper;
     private final OperationsMonitor monitor;
-    private final String model;
-    private final URI endpoint;
-    private final RestClient http;
+    private final ModelClient modelClient;
+    private final ModelClient.ModelEndpoint endpoint;
 
-    ResumeCoach(JdbcTemplate db, ObjectMapper mapper, OperationsMonitor monitor, @Value("${app.resume-model}") String model,
-                @Value("${app.resume-model-url}") URI modelUrl, @Value("${app.demo}") boolean demo) {
+    ResumeCoach(JdbcTemplate db, ObjectMapper mapper, OperationsMonitor monitor, ModelClient modelClient,
+                @Value("${app.resume-model}") String model, @Value("${app.resume-model-url}") String modelUrl,
+                @Value("${app.resume-model-timeout}") Duration timeout, @Value("${app.demo}") boolean demo) {
         this.db = db;
         this.mapper = mapper;
         this.monitor = monitor;
-        this.model = demo ? "" : model;
-        this.endpoint = modelUrl.resolve("/api/chat");
-        var requestFactory = new SimpleClientHttpRequestFactory() {
-            @Override
-            protected void prepareConnection(java.net.HttpURLConnection connection, String method) throws java.io.IOException {
-                super.prepareConnection(connection, method);
-                connection.setInstanceFollowRedirects(false);
-            }
-        };
-        requestFactory.setConnectTimeout(Duration.ofSeconds(5));
-        requestFactory.setReadTimeout(Duration.ofSeconds(45));
-        http = RestClient.builder().requestFactory(requestFactory).build();
+        this.modelClient = modelClient;
+        this.endpoint = new ModelClient.ModelEndpoint(demo ? "" : model, modelUrl, timeout);
     }
 
     void enqueue(long profile, String source, Resume.Analysis analysis) {
         String plain = plainText(source);
-        boolean useModel = !model.isBlank() && plain.length() <= MAX_SOURCE;
+        boolean useModel = !endpoint.model().isBlank() && plain.length() <= MAX_SOURCE;
         db.update("""
                 insert into resume_drafts(profile_id,revision,state,source,draft) values (?,?,?,?,?)
                 on conflict(profile_id) do update set revision=excluded.revision,state=excluded.state,
@@ -90,7 +76,7 @@ class ResumeCoach {
 
     @Scheduled(initialDelay = 3000, fixedDelay = 5000)
     void process() {
-        if (model.isBlank()) return;
+        if (endpoint.model().isBlank()) return;
         db.update("""
                 update resume_drafts set state='FAILED',source='',updated_at=now()
                 where state='RUNNING' and updated_at<now()-interval '5 minutes'
@@ -104,12 +90,7 @@ class ResumeCoach {
         if (jobs.isEmpty()) return;
         var job = jobs.getFirst();
         try {
-            var response = http.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("model", model, "stream", false, "format", "json",
-                            "messages", List.of(Map.of("role","system","content",PROMPT),
-                                                Map.of("role","user","content",job.source()))))
-                    .retrieve().body(tools.jackson.databind.JsonNode.class);
-            String content = response == null ? "" : response.path("message").path("content").asText();
+            String content = modelClient.chat(endpoint, PROMPT, job.source(), true);
             if (content.isBlank() || content.length() > 24000) throw new IllegalArgumentException("Respuesta inválida.");
             String draft = render(mapper.readTree(content), job.source());
             db.update("""

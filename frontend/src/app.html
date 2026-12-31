@@ -157,6 +157,81 @@
         </section>
       }
 
+      @if (views() === 'job-chat') {
+        <div class="page-head">
+          <div><h1>{{ t('Chat laboral') }}</h1><p>{{ t('Consulta vacantes, prepara postulaciones y revisa tu CV.') }}</p></div>
+        </div>
+        @if (jobChatProfiles.length) {
+          <section class="panel job-chat">
+            <div class="job-chat-tools">
+              <label>{{ t('Perfil activo') }}
+                <select [ngModel]="jobChatProfile()" (ngModelChange)="chooseJobChatProfile($event)" [disabled]="busy()">
+                  @for (item of jobChatProfiles; track item.id) {
+                    <option [ngValue]="item.id">{{ item.name }}</option>
+                  }
+                </select>
+              </label>
+              <button class="button outline" (click)="askJobChat('¿Qué vacantes hay hoy?')" [disabled]="busy()">{{ t('Vacantes de hoy') }}</button>
+              <button class="button outline" (click)="askJobChat('¿Cómo va el seguimiento de mis postulaciones?')" [disabled]="busy()">{{ t('Seguimiento') }}</button>
+            </div>
+            <div class="job-chat-thread" role="log" aria-live="polite">
+              @for (turn of jobChatTurns(); track turn) {
+                @if (turn.message) { <p class="job-chat-message">{{ turn.message }}</p> }
+                <div class="job-chat-reply">
+                  <p>{{ t(turn.reply.text) }}</p>
+                  @for (job of turn.reply.jobs; track job.id) {
+                    <article class="job-chat-result">
+                      <div><strong>{{ job.title }}</strong><p>{{ job.company }} · {{ job.location }}</p></div>
+                      <div class="actions">
+                        <button class="button outline" (click)="showChatJob(job)">{{ t('Ver vacante') }}</button>
+                        <button class="button outline" (click)="prepareChatApplication(job)" [disabled]="busy()">{{ t('Preparar postulación') }}</button>
+                      </div>
+                    </article>
+                  }
+                  @for (item of turn.reply.applications; track item.id) {
+                    <div class="job-chat-result">
+                      <strong>{{ item.title }} · {{ item.company }}</strong><span class="pill">{{ t(labels[item.status]) }}</span>
+                    </div>
+                  }
+                </div>
+              }
+              @if (jobChatPreparation(); as preparation) {
+                <div class="job-chat-reply">
+                  <strong>{{ preparation.title }} · {{ preparation.company }}</strong>
+                  <p class="job-chat-draft">{{ preparation.text }}</p>
+                  <p>{{ t('Revisa este texto antes de copiarlo al formulario de la empresa.') }}</p>
+                </div>
+              }
+              @if (jobChatProposal(); as proposal) {
+                <div class="job-chat-reply">
+                  @if (proposal.name) { <p><strong>{{ t('Nombre del perfil') }}</strong> {{ proposal.name }}</p> }
+                  @if (proposal.roles) { <p><strong>{{ t('Cargos objetivo') }}</strong> {{ proposal.roles }}</p> }
+                  @if (proposal.cv) { <p class="job-chat-draft">{{ proposal.cv }}</p> }
+                  <div class="actions">
+                    <button class="button primary" (click)="confirmJobChat()" [disabled]="busy()">{{ t('Confirmar cambios') }}</button>
+                    <button class="button outline" (click)="discardJobChat()" [disabled]="busy()">{{ t('Cancelar') }}</button>
+                  </div>
+                </div>
+              }
+            </div>
+            <form class="job-chat-composer" (ngSubmit)="askJobChat()">
+              <label class="job-chat-input">
+                {{ t('Mensaje') }}
+                <textarea name="jobChatMessage" [(ngModel)]="jobChatMessage" maxlength="1000" rows="2"
+                  [placeholder]="t('Ej. Busca vacantes Java remotas')" required></textarea>
+              </label>
+              <button class="button primary" type="submit" [disabled]="busy() || !jobChatMessage.trim()">
+                <lucide-icon name="send" [size]="17"></lucide-icon>{{ t('Enviar') }}
+              </button>
+            </form>
+          </section>
+        } @else {
+          <div class="empty panel"><strong>{{ t('Crea tu primer perfil') }}</strong>
+            <button class="button primary" (click)="openProfile()">{{ t('Nuevo perfil') }}</button>
+          </div>
+        }
+      }
+
       @if (views() === 'jobs') {
         <div class="page-head"><div><h1>{{ t('Vacantes') }}</h1><p>{{ t('Encuentra oportunidades y guárdalas para postularte.') }}</p></div>
           <div class="actions"><a class="button outline" [href]="searchLink()" target="_blank" rel="noopener"><lucide-icon name="linkedin" [size]="17"></lucide-icon> {{ t('Buscar en LinkedIn') }}</a>

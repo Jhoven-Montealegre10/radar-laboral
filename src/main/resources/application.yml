@@ -42,17 +42,24 @@ spring:
       mail.smtp.writetimeout: 5000
       mail.smtp.starttls.enable: true
 app:
+  ai:
+    provider: ${AI_PROVIDER:ollama}
+    openai-base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    openai-api-key: ${OPENAI_API_KEY:}
   observability:
     to: ${OBSERVABILITY_ALERT_TO:}
   match-cache:
     enabled: ${MATCH_CACHE_ENABLED:false}
     namespace: ${MATCH_CACHE_NAMESPACE:radar}
   search-model: ${SEARCH_MODEL:${AGENT_MODEL:}}
+  search-model-timeout: ${SEARCH_MODEL_TIMEOUT:20s}
   search-model-url: ${SEARCH_MODEL_URL:${AGENT_MODEL_URL:http://127.0.0.1:11434}}
   resume-model: ${RESUME_MODEL:${AGENT_MODEL:}}
+  resume-model-timeout: ${RESUME_MODEL_TIMEOUT:45s}
   resume-model-url: ${RESUME_MODEL_URL:${AGENT_MODEL_URL:http://127.0.0.1:11434}}
   agent-config: ${AGENT_CONFIG:}
   agent-model: ${AGENT_MODEL:}
+  agent-model-timeout: ${AGENT_MODEL_TIMEOUT:20s}
   agent-model-url: ${AGENT_MODEL_URL:http://127.0.0.1:11434}
   registration-invite: ${REGISTRATION_INVITE:}
   daily-cron: ${DAILY_CRON:0 15 8 * * *}

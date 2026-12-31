@@ -118,3 +118,24 @@ done
 curl -fsS -b "$admin" "$url?limit=50" | jq -e "$detected"
 grep -q 'Accesos rechazados' "$temp/alert.eml"
 test "$(grep -ic '^To: operator@example.invalid' "$temp/alert.eml")" -eq 2
+
+# The chat can read and prepare changes only for the authenticated candidate.
+chat_request() {
+  local message=$1
+  jq -nc --argjson id "$profile" --arg message "$message" '{profileId:$id,message:$message}'
+}
+json_request POST /api/job-chat "$(chat_request 'Busca vacantes de Java')" | jq -e --argjson id "$vacancy" \
+  'any(.jobs[]; .id == $id)'
+test "$(curl -sS -o /dev/null -w '%{http_code}' -b "$admin" -H "X-XSRF-TOKEN: $(token "$admin")" \
+  -H 'Content-Type: application/json' --data "$(chat_request 'Estado de mis postulaciones')" "$base/api/job-chat")" = 404
+json_request POST /api/job-chat "$(chat_request 'Enséñame el perfil de María')" | jq -e \
+  '.jobs == [] and .applications == [] and .proposal == null and (.text | contains("fuera de su alcance"))'
+proposal=$(json_request POST /api/job-chat "$(chat_request 'Mejora mi CV')" | jq -er '.proposal.id')
+curl -fsS -b "$candidate" "$base/api/profiles/$profile/resume/draft" | jq -e \
+  '.text | contains("Desarrollador Java de prueba")'
+confirm=$(jq -nc --arg id "$proposal" '{id:$id}')
+json_request POST /api/job-chat/confirm "$confirm"
+curl -fsS -b "$candidate" "$base/api/profiles/$profile/resume/draft" | jq -e \
+  '.text | contains("Perfil profesional revisado con Java")'
+test "$(curl -sS -o /dev/null -w '%{http_code}' -b "$candidate" -H "X-XSRF-TOKEN: $(token "$candidate")" \
+  -H 'Content-Type: application/json' --data "$confirm" "$base/api/job-chat/confirm")" = 409

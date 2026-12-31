@@ -32,6 +32,17 @@ class ModelHandler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         draft = {"summary": "Desarrollador Java de prueba", "skills": ["Java", "Spring Boot"]}
+        try:
+            context = json.loads(body["messages"][-1]["content"])
+        except (ValueError, KeyError, IndexError, TypeError):
+            context = {}
+        if not isinstance(context, dict):
+            context = {}
+        if context.get("modificarCv"):
+            if "candidato@example.invalid" in context.get("cv", ""):
+                self.send_error(400)
+                return
+            draft = {"cv": "Perfil profesional revisado con Java y Spring Boot."}
         response = json.dumps({"message": {"content": json.dumps(draft)}}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")

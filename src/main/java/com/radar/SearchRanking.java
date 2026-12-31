@@ -9,11 +9,9 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 
 @Service
 class SearchRanking {
@@ -25,41 +23,30 @@ class SearchRanking {
             del más relevante al menos relevante. Nunca añadas ni elimines identificadores.
             """;
     private final ObjectMapper mapper;
-    private final String model;
-    private final URI endpoint;
-    private final RestClient http;
+    private final ModelClient modelClient;
+    private final ModelClient.ModelEndpoint endpoint;
 
-    SearchRanking(ObjectMapper mapper, @Value("${app.search-model}") String model,
-                  @Value("${app.search-model-url}") URI modelUrl, @Value("${app.demo}") boolean demo) {
+    SearchRanking(ObjectMapper mapper, String model, URI modelUrl, boolean demo) {
+        this(mapper, new ModelClient("ollama", "", ""), model, modelUrl.toString(), Duration.ofSeconds(20), demo);
+    }
+
+    @Autowired
+    SearchRanking(ObjectMapper mapper, ModelClient modelClient, @Value("${app.search-model}") String model,
+                  @Value("${app.search-model-url}") String modelUrl, @Value("${app.search-model-timeout}") Duration timeout,
+                  @Value("${app.demo}") boolean demo) {
         this.mapper = mapper;
-        this.model = demo ? "" : model;
-        this.endpoint = modelUrl.resolve("/api/chat");
-        var requests = new SimpleClientHttpRequestFactory() {
-            @Override
-            protected void prepareConnection(java.net.HttpURLConnection connection, String method) throws java.io.IOException {
-                super.prepareConnection(connection, method);
-                connection.setInstanceFollowRedirects(false);
-            }
-        };
-        requests.setConnectTimeout(Duration.ofSeconds(5));
-        requests.setReadTimeout(Duration.ofSeconds(20));
-        http = RestClient.builder().requestFactory(requests).build();
+        this.modelClient = modelClient;
+        this.endpoint = new ModelClient.ModelEndpoint(demo ? "" : model, modelUrl, timeout);
     }
 
     List<WorkspaceApi.Match> rank(List<WorkspaceApi.Match> matches, String roles, String skills) {
-        if (model.isBlank() || matches.size() < 2) return matches;
+        if (endpoint.model().isBlank() || matches.size() < 2) return matches;
         try {
             String context = mapper.writeValueAsString(Map.of("roles", roles, "skills", skills,
                     "jobs", matches.stream().map(match -> Map.of("id", match.id(),
                             "title", match.title(), "description",
                             match.description().substring(0, Math.min(650, match.description().length())))).toList()));
-            var response = http.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("model", model, "stream", false, "format", "json", "messages",
-                            List.of(Map.of("role", "system", "content", PROMPT),
-                                    Map.of("role", "user", "content", context))))
-                    .retrieve().body(tools.jackson.databind.JsonNode.class);
-            if (response == null) return matches;
-            String generated = response.path("message").path("content").asText();
+            String generated = modelClient.chat(endpoint, PROMPT, context, true);
             if (generated.isBlank() || generated.length() > 4000) return matches;
             return applyOrder(matches, mapper.readTree(generated).path("ids"));
         } catch (Exception exception) {
