@@ -34,6 +34,8 @@ class VacancySourcesIT {
                 """, Integer.class, a.title()));
 
         importer.replace("LINKEDIN", List.of());
+        assertEquals("https://otro.example/jobs/912", db.queryForObject(
+                "select url from vacancies where title=? and active", String.class, a.title()));
         assertEquals(1, db.queryForObject("select count(*) from vacancies where title=? and active", Integer.class, a.title()));
         importer.replace("INDEED", List.of());
         assertEquals(0, db.queryForObject("select count(*) from vacancies where title=? and active", Integer.class, a.title()));

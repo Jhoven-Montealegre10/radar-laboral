@@ -173,9 +173,25 @@ class VacancySources {
             }
             for (long id : touched) {
                 db.update("""
-                        update vacancies v set active=x.active
-                        from (select exists(select 1 from vacancy_sources where vacancy_id=? and active) as active) x
-                        where v.id=? and v.active<>x.active
+                        update vacancies v set active=x.active,
+                            url=coalesce(x.listing_url,v.url), source=coalesce(x.source,v.source)
+                        from (
+                            select exists(select 1 from vacancy_sources s where s.vacancy_id=entry.id and s.active) as active,
+                                   selected.listing_url, selected.source
+                            from vacancies entry
+                            left join lateral (
+                                select s.listing_url,s.source from vacancy_sources s
+                                where s.vacancy_id=entry.id and s.active and not exists (
+                                    select 1 from vacancies other where other.owner_id is null and other.id<>entry.id
+                                      and other.url=s.listing_url
+                                )
+                                order by (s.listing_url=entry.url) desc, (s.source=entry.source) desc,s.source,s.listing_url
+                                limit 1
+                            ) selected on true
+                            where entry.id=?
+                        ) x
+                        where v.id=? and (v.active,v.url,v.source) is distinct from
+                          (x.active,coalesce(x.listing_url,v.url),coalesce(x.source,v.source))
                         """, id, id);
             }
             return imported.size();
