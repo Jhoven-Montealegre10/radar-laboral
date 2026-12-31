@@ -11,8 +11,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class ApplicationAgent {
     private static final Logger LOG = LoggerFactory.getLogger(ApplicationAgent.class);
-    private static final int MAX_ATTEMPTS_PER_PROFILE = 3;
-    private static final int MAX_ATTEMPTS_PER_ACCOUNT = 6;
+    static final int MAX_ATTEMPTS_PER_ACCOUNT = 20;
+    private static final int MAX_ATTEMPTS_PER_RUN = 6;
 
     record Candidate(long owner, long profile, long vacancy, String username, String email, String url) {}
 
@@ -45,7 +45,8 @@ class ApplicationAgent {
                 where a.enabled and v.active and not v.hidden and v.owner_id is null and v.source<>'DEMO'
                   and r.reviewed_on >= (now() at time zone 'UTC')::date - 1
                   and not exists(select 1 from agent_attempts t where t.owner_id=p.owner_id and t.vacancy_id=v.id)
-                order by r.priority,r.score desc,r.profile_id,r.vacancy_id
+                order by r.priority,(select count(*) from agent_attempts recent where recent.profile_id=p.id
+                    and recent.started_at>=now()-interval '24 hours'),r.score desc,r.profile_id,r.vacancy_id
                 """, (rs, row) -> new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3),
                 rs.getString(4), rs.getString(5), rs.getString(6)));
         int processed = 0;
@@ -56,7 +57,7 @@ class ApplicationAgent {
             var submission = claim(candidate, destination.channel());
             if (submission == null) continue;
             deliver(candidate, destination, submission);
-            if (++processed >= MAX_ATTEMPTS_PER_ACCOUNT) break;
+            if (++processed >= MAX_ATTEMPTS_PER_RUN) break;
         }
     }
 
@@ -75,10 +76,10 @@ class ApplicationAgent {
                       and (select count(*) from agent_attempts t where t.owner_id=p.owner_id
                           and t.started_at>=now()-interval '24 hours') < least(?,s.consent_max_account)
                       and (select count(*) from agent_attempts t where t.profile_id=p.id
-                          and t.started_at>=now()-interval '24 hours') < ?
+                          and t.started_at>=now()-interval '24 hours') < s.consent_max_profile
                     on conflict(owner_id,vacancy_id) do nothing returning id
                     """, Long.class, channel.name(), candidate.vacancy(), candidate.profile(), candidate.owner(),
-                    candidate.email(), candidate.url(), MAX_ATTEMPTS_PER_ACCOUNT, MAX_ATTEMPTS_PER_PROFILE);
+                    candidate.email(), candidate.url(), MAX_ATTEMPTS_PER_ACCOUNT);
             if (ids.isEmpty()) return null;
             return db.query("""
                     select s.full_name,s.contact_email,s.filename,s.resume,v.title,v.company,v.description,p.skills

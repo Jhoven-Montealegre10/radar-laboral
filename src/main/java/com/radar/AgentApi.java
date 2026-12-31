@@ -62,10 +62,10 @@ class AgentApi {
         db.update("update profiles set cv_name=?,skills=? where id=?",
                 filename, String.join(", ", analysis.skills()), id);
         db.update("""
-                insert into agent_profiles(profile_id,full_name,contact_email,filename,resume,consent_max_account) values (?,?,?,?,?,6)
+                insert into agent_profiles(profile_id,full_name,contact_email,filename,resume,consent_max_account,consent_max_profile) values (?,?,?,?,?,?,?)
                 on conflict(profile_id) do update set full_name=excluded.full_name,
-                    contact_email=excluded.contact_email,filename=excluded.filename,resume=excluded.resume,consent_max_account=excluded.consent_max_account
-                """, id, fullName.strip(), email, filename, resume);
+                    contact_email=excluded.contact_email,filename=excluded.filename,resume=excluded.resume,consent_max_account=excluded.consent_max_account, consent_max_profile=excluded.consent_max_profile
+                """, id, fullName.strip(), email, filename, resume, ApplicationAgent.MAX_ATTEMPTS_PER_ACCOUNT, ApplicationAgent.MAX_ATTEMPTS_PER_ACCOUNT);
     }
 
     @DeleteMapping

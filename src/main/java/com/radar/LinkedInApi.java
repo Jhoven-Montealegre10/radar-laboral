@@ -1,6 +1,6 @@
 package com.radar;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpSession;
 import java.net.URI;
 import java.time.Instant;

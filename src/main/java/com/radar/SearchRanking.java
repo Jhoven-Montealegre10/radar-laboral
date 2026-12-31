@@ -53,11 +53,11 @@ class SearchRanking {
                     "jobs", matches.stream().map(match -> Map.of("id", match.id(),
                             "title", match.title(), "description",
                             match.description().substring(0, Math.min(650, match.description().length())))).toList()));
-            JsonNode response = http.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
+            var response = http.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of("model", model, "stream", false, "format", "json", "messages",
                             List.of(Map.of("role", "system", "content", PROMPT),
                                     Map.of("role", "user", "content", context))))
-                    .retrieve().body(JsonNode.class);
+                    .retrieve().body(tools.jackson.databind.JsonNode.class);
             if (response == null) return matches;
             String generated = response.path("message").path("content").asText();
             if (generated.isBlank() || generated.length() > 4000) return matches;

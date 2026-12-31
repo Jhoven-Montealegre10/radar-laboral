@@ -69,19 +69,21 @@ class AgentChannels {
     }
 
     boolean hasMailbox(String username, String email) {
-        var mailbox = mailbox(username);
+        var mailbox = mailbox(username, email);
         return mailbox != null && email.equalsIgnoreCase(mailbox.address());
     }
 
-    private Mailbox mailbox(String username) {
-        return config.mailboxes() == null ? null : config.mailboxes().get(username);
+    private Mailbox mailbox(String username, String email) {
+        if (config.mailboxes() == null || email == null) return null;
+        return config.mailboxes().getOrDefault(username + ":" + email.toLowerCase(java.util.Locale.ROOT),
+                config.mailboxes().get(username));
     }
 
     boolean eligible(Destination destination, String username, String email) {
         if (destination == null || destination.channel() == null || !hasMailbox(username, email)) return false;
         return switch (destination.channel()) {
             case EMAIL -> {
-                var sender = mailbox(username);
+                var sender = mailbox(username, email);
                 yield sender.host() != null && !sender.host().isBlank() && sender.password() != null
                         && !sender.password().isBlank() && validAddress(destination.recipient());
             }
@@ -140,7 +142,7 @@ class AgentChannels {
 
     void submit(Destination destination, String username, Submission job, String draft) throws Exception {
         if (destination.channel() == Channel.EMAIL) {
-            var mailbox = Objects.requireNonNull(mailbox(username));
+            var mailbox = Objects.requireNonNull(mailbox(username, job.email()));
             var sender = new JavaMailSenderImpl();
             sender.setHost(mailbox.host());
             sender.setPort(mailbox.port() == null ? 587 : mailbox.port());

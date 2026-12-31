@@ -51,6 +51,18 @@ La demo permite probar perfiles, vacantes y seguimiento con datos ficticios. Par
 
 5. Para importar vacantes reales, configura fuentes autorizadas, por ejemplo tableros públicos compatibles en `GREENHOUSE_BOARDS`. Los envíos reales requieren configurar el canal correspondiente y autorizar su uso por perfil. Revisa el borrador, las vacantes y las postulaciones de prueba antes de activar envíos.
 
+## Fuentes de vacantes y postulaciones
+
+Además de Greenhouse, puedes configurar feeds autorizados para LinkedIn, Indeed, Tip Jobs y Computrabajo con `LINKEDIN_JOB_FEED_URL`, `INDEED_JOB_FEED_URL`, `TIPJOBS_JOB_FEED_URL` y `COMPUTRABAJO_JOB_FEED_URL`. Usa HTTPS. Si el operador del feed exige un token Bearer, configura la variable correspondiente terminada en `_JOB_FEED_TOKEN` en el entorno privado.
+
+Esas variables apuntan a un feed propio o de un socio autorizado, con un snapshot completo y este contrato JSON. El conector conserva el último snapshot cuando el feed devuelve error. Un snapshot vacío válido retira los anuncios de esa fuente. El OAuth de LinkedIn asocia la identidad a un perfil. La lectura de vacantes usa el feed autorizado.
+
+```json
+{"jobs":[{"title":"Desarrollador Java","company":"Empresa","location":"Bogotá","description":"Descripción de la vacante","url":"https://empleo.ejemplo.com/vacantes/123"}]}
+```
+
+El agente puede realizar hasta 20 intentos por cuenta cada 24 horas. Los perfiles con autorizaciones anteriores conservan su límite previo hasta renovar el consentimiento. Para autorizar distintos buzones de postulación en una cuenta, usa claves `usuario:correo` en `mailboxes` del archivo privado del agente y selecciona el correo correspondiente en cada perfil. Cada envío requiere un destino autorizado para esa vacante.
+
 ## Despliegue en servidor
 
 1. Copia `deploy/production.env.example` como `.env.prod`, limita sus permisos a `600` y completa las contraseñas privadas. En el primer arranque, configura la contraseña del superadministrador. Usa un proyecto Compose separado del piloto.
