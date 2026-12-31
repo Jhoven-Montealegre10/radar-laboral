@@ -45,7 +45,8 @@ class ApplicationAgent {
                 where a.enabled and v.active and not v.hidden and v.owner_id is null and v.source<>'DEMO'
                   and r.reviewed_on >= (now() at time zone 'UTC')::date - 1
                   and not exists(select 1 from agent_attempts t where t.owner_id=p.owner_id and t.vacancy_id=v.id)
-                order by r.priority,r.score desc,r.profile_id,r.vacancy_id
+                order by r.priority,(select count(*) from agent_attempts recent where recent.profile_id=p.id
+                    and recent.started_at>=now()-interval '24 hours'),r.score desc,r.profile_id,r.vacancy_id
                 """, (rs, row) -> new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3),
                 rs.getString(4), rs.getString(5), rs.getString(6)));
         int processed = 0;
