@@ -34,6 +34,9 @@ final class RequestProtection extends OncePerRequestFilter {
             next.doFilter(request, response);
             return;
         }
+        if (path.equals("/api/job-chat") || path.startsWith("/api/job-chat/")) {
+            response.setHeader("Cache-Control", "no-store");
+        }
         String type = request.getContentType();
         String media = type == null ? "" : type.toLowerCase(Locale.ROOT).split(";", 2)[0].trim();
         boolean multipart = media.equals("multipart/form-data");
@@ -72,6 +75,7 @@ final class RequestProtection extends OncePerRequestFilter {
 
     static int requestLimit(String path, String method, boolean multipart) {
         if (multipart) return 8;
+        if (path.equals("/api/job-chat") || path.startsWith("/api/job-chat/")) return 6;
         if (path.equals("/api/login") || path.equals("/api/register") || path.equals("/api/recovery/reset")
                 || path.startsWith("/api/account/") || path.equals("/api/vacancies/refresh")) return 10;
         if (!method.equals("GET") && !method.equals("HEAD")) return 45;

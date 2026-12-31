@@ -11,7 +11,7 @@ import { SearchFiltersComponent, SearchPreferences, describePreferences, emptyPr
 import { RadarIcon } from './radar-icon';
 
 type Status = 'SAVED' | 'SENT' | 'REPLIED' | 'INTERVIEW' | 'OFFER' | 'SELECTED' | 'REJECTED' | 'CLOSED';
-type View = 'home' | 'jobs' | 'tracking' | 'profiles' | 'settings' | 'accounts' | 'catalog' | 'observability';
+type View = 'home' | 'jobs' | 'tracking' | 'profiles' | 'settings' | 'accounts' | 'catalog' | 'observability' | 'job-chat';
 type Role = 'SUPER_ADMIN' | 'OPERATIONS' | 'CANDIDATE';
 interface Viewer { id: number; username: string; role: Role }
 interface Account extends Viewer { enabled: boolean; profiles: number }
@@ -32,6 +32,16 @@ interface ProfileActivity {
   applications: Application[];
   daily: DailyRecommendation[];
 }
+interface ChatProposal { id: string; profileId: number; name?: string; roles?: string; cv?: string }
+interface ChatJob { id: number; title: string; company: string; location: string; url: string; description: string; source: string; score: number }
+interface ChatReply {
+  text: string;
+  jobs: ChatJob[];
+  applications: { id: number; title: string; company: string; status: Status }[];
+  proposal?: ChatProposal;
+}
+interface ChatTurn { message: string; reply: ChatReply }
+interface ChatPreparation { title: string; company: string; text: string }
 interface AvailableVacancy extends Vacancy { profileIds: number[] }
 interface TrackedApplication extends Application { profileId: number }
 interface HistoryEvent { status: Status; notes: string; recorded_at: string }
@@ -46,6 +56,7 @@ interface Options { demo: boolean; linkedin: boolean; discovery: boolean; mail: 
 class RadarApp {
   readonly nav: { id: View; icon: string; label: string }[] = [
     { id: 'home', icon: 'layout-dashboard', label: 'Resumen' },
+    { id: 'job-chat', icon: 'sparkles', label: 'Chat laboral' },
     { id: 'jobs', icon: 'briefcase-business', label: 'Vacantes' },
     { id: 'tracking', icon: 'list-checks', label: 'Postulaciones' },
     { id: 'profiles', icon: 'users-round', label: 'Mis perfiles' },
@@ -282,6 +293,8 @@ class RadarApp {
     this.searchProfile.set(0);
     this.recoveryCode.set('');
     this.history.set([]);
+    this.resetJobChat();
+    this.jobChatProfile.set(0);
     this.users.set([]);
     this.catalog.set([]);
     this.overview.set(null);
@@ -513,11 +526,85 @@ class RadarApp {
   go(page: View) {
     if (!this.visibleNav.some(item => item.id === page)) return;
     this.views.set(page);
+    if (page === 'job-chat' && !this.jobChatProfiles.some(item => item.id === this.jobChatProfile())) {
+      const current = this.jobChatProfiles.find(item => item.id === this.active()) ?? this.jobChatProfiles[0];
+      if (current) this.chooseJobChatProfile(current.id);
+    }
     if (page === 'accounts') void this.run(() => this.loadAdmin());
     if (page === 'observability') this.refreshObservability();
     if (page === 'catalog') void this.run(() => this.loadCatalog());
     this.menu = false;
     this.profileMenu = false;
+  }
+
+  readonly jobChatProfile = signal(0);
+  readonly jobChatTurns = signal<ChatTurn[]>([]);
+  readonly jobChatProposal = signal<ChatProposal | null>(null);
+  readonly jobChatPreparation = signal<ChatPreparation | null>(null);
+  jobChatMessage = '';
+
+  get jobChatProfiles() { return this.profiles().filter(item => item.owner === this.user?.username); }
+
+  private resetJobChat() {
+    this.jobChatMessage = '';
+    this.jobChatTurns.set([]);
+    this.jobChatProposal.set(null);
+    this.jobChatPreparation.set(null);
+  }
+
+  chooseJobChatProfile(id: number) {
+    if (!this.jobChatProfiles.some(item => item.id === id)) return;
+    this.resetJobChat();
+    this.jobChatProfile.set(id);
+    this.askJobChat('');
+  }
+
+  askJobChat(message = this.jobChatMessage) {
+    const profileId = this.jobChatProfile();
+    if (this.busy() || !profileId) return;
+    const text = message.trim();
+    void this.run(async () => {
+      const reply = await this.api<ChatReply>('/job-chat', 'POST', { profileId, message: text });
+      if (this.jobChatProfile() !== profileId || !this.user) return;
+      this.jobChatMessage = '';
+      const { proposal, ...conversation } = reply;
+      this.jobChatTurns.update(turns => [...turns.slice(-11), { message: text, reply: conversation }]);
+      this.jobChatProposal.set(proposal ?? null);
+    });
+  }
+
+  confirmJobChat() {
+    const proposal = this.jobChatProposal();
+    if (!proposal || this.busy()) return;
+    void this.run(async () => {
+      await this.api('/job-chat/confirm', 'POST', { id: proposal.id });
+      this.jobChatProposal.set(null);
+      await this.loadProfiles();
+      await this.loadActivity();
+    }, 'Cambios del chat guardados.');
+  }
+
+  discardJobChat() {
+    const proposal = this.jobChatProposal();
+    if (!proposal || this.busy()) return;
+    void this.run(async () => {
+      await this.api(`/job-chat/proposal/${proposal.id}`, 'DELETE');
+      this.jobChatProposal.set(null);
+    });
+  }
+
+  prepareChatApplication(job: ChatJob) {
+    const profileId = this.jobChatProfile();
+    if (!profileId || this.busy()) return;
+    void this.run(async () => {
+      const preparation = await this.api<ChatPreparation>('/job-chat/application', 'POST', { profileId, vacancyId: job.id });
+      if (this.jobChatProfile() === profileId && this.user) this.jobChatPreparation.set(preparation);
+    });
+  }
+
+  showChatJob(job: ChatJob) {
+    const profileId = this.jobChatProfile();
+    if (profileId) this.show({ ...job, skills: [], profileIds: [profileId] });
   }
 
   readonly agent = signal<AgentSettings | null>(null);
