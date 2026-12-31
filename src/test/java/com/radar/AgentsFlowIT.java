@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -101,19 +102,30 @@ class AgentsFlowIT {
         }
 
         var deliveries = new ArrayList<AgentChannels.Submission>();
+        var ambiguousDelivery = new AtomicBoolean();
         var channels = new AgentChannels(json, config.toString(), "radar-test", endpoint, false) {
             @Override
-            void submit(Destination destination, String username, Submission job, String draft) {
+            void submit(Destination destination, String username, Submission job, String draft) throws IOException {
                 assertEquals(Channel.EMAIL, destination.channel());
                 assertEquals("employer@example.invalid", destination.recipient());
                 assertTrue(draft.contains("adjunto mi hoja de vida"));
                 assertArrayEquals(job.email().getBytes(StandardCharsets.UTF_8), job.resume());
                 deliveries.add(job);
+                if (username.equals("legacy-agent-flow") && ambiguousDelivery.compareAndSet(false, true)) {
+                    throw new IOException("Entrega simulada sin confirmación");
+                }
             }
         };
         assertTrue(channels.hasMailbox("agents-flow", javaMail));
         assertTrue(channels.hasMailbox("agents-flow", leadMail));
         assertFalse(channels.hasMailbox("agents-flow", legacyMail));
+        var identity = new Accounts.Identity(owner, "agents-flow", "fixture", Accounts.Role.CANDIDATE, true, 0);
+        var auth = org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(
+                identity, null, identity.getAuthorities());
+        var api = new AgentApi(db, channels, false);
+        assertEquals(javaMail, api.settings(java, auth).email());
+        assertEquals(404, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> api.settings(legacy, auth)).getStatusCode().value());
 
         var filters = new SearchFilters(json, db);
         var workspace = new WorkspaceApi(db, null, null, null, null, filters, null, false);
@@ -125,7 +137,10 @@ class AgentsFlowIT {
         var agent = new ApplicationAgent(db, tx, channels, workspace, filters);
         for (int i = 0; i < 8; i++) agent.run();
         assertEquals(20, count(db, "select count(*) from agent_attempts where owner_id=? and status='CONFIRMED'", owner));
-        assertEquals(3, count(db, "select count(*) from agent_attempts where owner_id=? and status='CONFIRMED'", legacyOwner));
+        assertEquals(3, count(db, "select count(*) from agent_attempts where owner_id=?", legacyOwner));
+        assertEquals(2, count(db, "select count(*) from agent_attempts where owner_id=? and status='CONFIRMED'", legacyOwner));
+        assertEquals(1, count(db, "select count(*) from agent_attempts where owner_id=? and status='REVIEW'", legacyOwner));
+        assertEquals(2, count(db, "select count(*) from applications where profile_id=? and status='SENT'", legacy));
         assertTrue(count(db, "select count(*) from agent_attempts where profile_id=?", java) > 0);
         assertTrue(count(db, "select count(*) from agent_attempts where profile_id=?", lead) > 0);
         assertEquals(0, count(db, "select count(*) from agent_attempts where profile_id=?", disabled));
