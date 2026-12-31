@@ -60,7 +60,7 @@ class DailySearch {
     static List<WorkspaceApi.Match> shortlist(List<WorkspaceApi.Match> matches) {
         return matches.stream()
                 .filter(match -> match.score() >= 40)
-                .filter(match -> match.source().startsWith("GH:") || match.source().equals("DEMO"))
-                .limit(15).toList();
+                .filter(match -> VacancySources.isCatalogSource(match.source()))
+                .limit(40).toList();
     }
 }

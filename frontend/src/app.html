@@ -366,7 +366,7 @@
           }
           @if (settings.enabled) {
             <p>{{ t('Activado para') }} {{ settings.email }} · {{ settings.filename }}</p>
-            @if (settings.accountLimit === 3) { <p>{{ t('Renueva la autorización para habilitar hasta seis intentos por cuenta.') }}</p> }
+            @if (settings.accountLimit !== null && settings.accountLimit < 20) { <p>{{ t('Renueva la autorización para habilitar hasta 20 intentos por cuenta.') }}</p> }
             <button class="button outline" (click)="disableAgent()" [disabled]="busy()">{{ t('Desactivar y retirar adjunto') }}</button>
           }
           @if (settings.available) {
@@ -374,7 +374,7 @@
               <label>{{ t('Nombre completo') }} <input name="agentName" [(ngModel)]="agentForm.name" maxlength="120" required></label>
               <label>{{ t('Correo autorizado') }} <input type="email" name="agentEmail" [(ngModel)]="agentForm.email" maxlength="254" required></label>
               <label>{{ t('Hoja de vida para adjuntar') }} <input type="file" accept=".pdf,.txt" (change)="chooseAgentFile($event)" required></label>
-              <label class="checkbox"><input type="checkbox" name="agentConsent" [(ngModel)]="agentForm.consent"> {{ t('Autorizo hasta tres intentos por perfil y seis por cuenta cada 24 horas, y el envío de este archivo a los destinos configurados.') }}</label>
+              <label class="checkbox"><input type="checkbox" name="agentConsent" [(ngModel)]="agentForm.consent"> {{ t('Autorizo hasta 20 intentos por cuenta cada 24 horas, repartidos entre perfiles autorizados, y el envío de este archivo a los destinos configurados.') }}</label>
               <button class="button primary" type="submit" [disabled]="busy() || !agentForm.file || !agentForm.consent">{{ settings.enabled ? t('Guardar autorización y archivo') : t('Activar agente') }}</button>
             </form>
           }

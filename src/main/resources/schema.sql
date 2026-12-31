@@ -134,3 +134,23 @@ CREATE TABLE IF NOT EXISTS operations_incidents (
   UNIQUE (code, bucket)
 );
 CREATE INDEX IF NOT EXISTS operations_incidents_last_seen_idx ON operations_incidents(last_seen DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS vacancy_sources (
+  source varchar(100) NOT NULL,
+  listing_url varchar(1500) NOT NULL,
+  vacancy_id bigint NOT NULL REFERENCES vacancies ON DELETE CASCADE,
+  active boolean NOT NULL,
+  PRIMARY KEY (source, listing_url)
+);
+CREATE INDEX IF NOT EXISTS vacancy_sources_listing_url_idx ON vacancy_sources(listing_url);
+CREATE INDEX IF NOT EXISTS vacancy_sources_vacancy_idx ON vacancy_sources(vacancy_id);
+
+INSERT INTO vacancy_sources(source, listing_url, vacancy_id, active)
+SELECT v.source, v.url, v.id, v.active FROM vacancies v
+WHERE v.owner_id IS NULL AND v.source LIKE 'GH:%'
+  AND NOT EXISTS (SELECT 1 FROM vacancy_sources s WHERE s.vacancy_id=v.id)
+ON CONFLICT DO NOTHING;
+
+ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS consent_max_profile int NOT NULL DEFAULT 3;
+CREATE INDEX IF NOT EXISTS vacancies_catalog_identity_idx
+ON vacancies(lower(title), lower(company), lower(location)) WHERE owner_id IS NULL;

@@ -22,6 +22,7 @@ class Integrations {
     private final JavaMailSender mail;
     private final TransactionTemplate transactions;
     private final String[] boards;
+    private final VacancySources sources;
     private final String from;
     private final boolean demo;
     final String clientId;
@@ -29,12 +30,13 @@ class Integrations {
     final String redirect;
     final RestClient http;
 
-    Integrations(JdbcTemplate db, ObjectProvider<JavaMailSender> mail, TransactionTemplate transactions,
+    Integrations(JdbcTemplate db, ObjectProvider<JavaMailSender> mail, TransactionTemplate transactions, VacancySources sources,
                  @Value("${app.greenhouse-boards}") String boards, @Value("${app.mail-from}") String from,
                  @Value("${app.demo}") boolean demo, @Value("${app.linkedin-client-id}") String clientId,
                  @Value("${app.linkedin-client-secret}") String clientSecret,
                  @Value("${app.linkedin-redirect}") String redirect) {
         this.db = db;
+        this.sources = sources;
         this.mail = mail.getIfAvailable();
         this.transactions = transactions;
         this.boards = boards.strip().split("\\s*,\\s*");
@@ -54,7 +56,7 @@ class Integrations {
     }
 
     boolean discoveryEnabled() {
-        return !boards[0].isBlank();
+        return !boards[0].isBlank() || (!demo && sources.configured());
     }
 
     boolean mailEnabled() {
@@ -63,34 +65,21 @@ class Integrations {
 
     @Scheduled(initialDelay = 2000, fixedDelay = 3600000)
     synchronized int discover() {
-        int total = 0;
+        int total = demo ? 0 : sources.refreshPartners();
         for (String board : boards) {
             if (!board.matches("[a-zA-Z0-9_-]{1,80}")) continue;
             try {
                 var response = http.get().uri("https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true", board)
                         .retrieve().body(JsonNode.class);
                 if (response == null || !response.path("jobs").isArray()) continue;
-                total += transactions.execute(status -> {
-                    String source = "GH:" + board;
-                    db.update("update vacancies set active=false where source=?", source);
-                    int imported = 0;
-                    for (JsonNode job : response.path("jobs")) {
-                        String url = job.path("absolute_url").asText();
-                        if (!url.startsWith("https://") || url.length() > 1500) continue;
-                        String company = job.path("company_name").asText(board);
-                        String description = org.springframework.web.util.HtmlUtils.htmlUnescape(job.path("content").asText())
-                                .replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").strip();
-                        db.update("""
-                                insert into vacancies(title,company,location,description,url,source) values (?,?,?,?,?,?)
-                                on conflict(url) where owner_id is null do update set title=excluded.title,company=excluded.company,
-                                  location=excluded.location,description=excluded.description,active=true
-                                """, clip(job.path("title").asText(), 200), clip(company, 160),
-                                clip(job.path("location").path("name").asText("Sin ubicación"), 160),
-                                clip(description, 20000), url, source);
-                        imported++;
-                    }
-                    return imported;
-                });
+                var jobs = new java.util.ArrayList<VacancySources.Job>();
+                for (JsonNode job : response.path("jobs")) {
+                    jobs.add(new VacancySources.Job(job.path("title").asText(), job.path("company_name").asText(board),
+                            job.path("location").path("name").asText("Sin ubicación"), job.path("content").asText(),
+                            job.path("absolute_url").asText()));
+                }
+                if (!jobs.isEmpty() && jobs.stream().noneMatch(VacancySources::validJob)) continue;
+                total += sources.replace("GH:" + board, jobs);
             } catch (RuntimeException exception) {
                 LOG.warn("No se pudo actualizar la bolsa {} ({})", board, exception.getClass().getSimpleName());
             }
